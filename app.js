@@ -315,7 +315,7 @@ function abrirModal(html, ancho) {
   $('#modal-box').innerHTML = html;
   $('#modal').classList.remove('hidden');
 }
-function cerrarModal() { $('#modal').classList.add('hidden'); $('#modal-box').innerHTML = ''; }
+function cerrarModal() { S.modalFijo = false; $('#modal').classList.add('hidden'); $('#modal-box').innerHTML = ''; }
 
 /** Formulario genérico en modal. ok(valores) hace la llamada; si falla, el modal queda abierto. */
 function abrirForm(o) {
@@ -1078,7 +1078,8 @@ function pintarPlantilla(p) {
       '<div class="acciones">' + boton('plantillaCopiar', 'Copiar link', 'link', '', 'btn-sm') + '</div>'
     : '<p class="small">Todavía no preparaste la planilla modelo.</p>') +
     '<p class="muted small" style="margin-top:8px">Arma en tu Drive una planilla vacía con la estructura de la última versión. No lleva ningún dato tuyo ni de la demo. ' +
-    'El cliente abre el link con su cuenta de Google y le queda una copia propia. El servidor dentro de la copia se suma en el bloque 5.</p>';
+    'El cliente abre el link con su cuenta de Google y le queda una copia propia, con el servidor adentro. Después sigue la <a href="guia.html" target="_blank" rel="noopener">guía de instalación</a>.</p>' +
+    '<p class="muted small">El servidor de la planilla modelo lo pegás vos en Extensiones → Apps Script de la planilla modelo: Codigo.gs, Instalacion.gs de cliente (planilla \'ESTA\', modo CLIENTE) y appsscript.json. Cada vez que hay una versión nueva, actualizás ahí el Codigo.gs.</p>';
 }
 
 /** Tarjeta "Planilla MAESTRA" de Configuración. */
@@ -2050,7 +2051,7 @@ const CHG = {
 
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
-  if (!el) { if (e.target.id === 'modal') cerrarModal(); return; }
+  if (!el) { if (e.target.id === 'modal' && !S.modalFijo) cerrarModal(); return; }
   const f = ACT[el.dataset.act];
   if (!f) return;
   e.preventDefault(); e.stopPropagation();
@@ -2064,7 +2065,7 @@ document.addEventListener('input', e => {
     $('#ent-lista').innerHTML = tablaEntidades(circ, listaEntidades(circ, f, CIR[circ].ents()));
   }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal').classList.contains('hidden')) cerrarModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !S.modalFijo && !$('#modal').classList.contains('hidden')) cerrarModal(); });
 // Detalle del gráfico: al pasar el mouse o tocar un mes
 document.addEventListener('mouseover', e => { if (e.target.classList && e.target.classList.contains('hit')) mostrarTip(e.target); });
 document.addEventListener('mouseout', e => {
@@ -2287,7 +2288,110 @@ async function iniciarApp(yaCargado) {
   }
   await ir('inicio');
   if (!yaCargado) refrescarUsuario();
+  if (S.modo === 'CLIENTE') revisarAsistente();
   setTimeout(precargar, 500);        // actualiza en segundo plano todo lo guardado
+}
+
+// ------------------------------------------------------------ Alta de un negocio nuevo (bloque 5)
+/** En la copia de un negocio: asistente del primer ingreso, o los términos si cambiaron. */
+async function revisarAsistente() {
+  let a;
+  try { a = await api('asistente.estado'); } catch (e) { return; }
+  if (a.pendiente) {
+    if (!esPrincipal()) return toast('Falta que el usuario principal complete la configuración inicial.', 'info');
+    return asistente(a);
+  }
+  if (a.terminos_pendientes && esPrincipal()) aceptarTerminosNuevos(a.terminos);
+}
+
+function terminosHtml(t) {
+  return '<div class="terminos">' + t.texto.map((x, i) => '<p><b>' + (i + 1) + '. ' + esc(x[0]) + '.</b> ' + esc(x[1]) + '</p>').join('') +
+    '<p class="muted small">Versión ' + esc(t.version) + '</p></div>';
+}
+
+function aceptarTerminosNuevos(t) {
+  S.modalFijo = true;
+  abrirModal('<h2>Términos y condiciones actualizados</h2><p class="small">Cambiaron los términos de uso. Para seguir, leelos y aceptalos.</p>' + terminosHtml(t) +
+    '<label class="check asis-ok"><input type="checkbox" id="ter-ok"><span>Leí y acepto los términos y condiciones.</span></label>' +
+    '<div class="modal-pie"><button type="button" class="btn btn-primary" id="ter-si" disabled>Aceptar</button></div>', true);
+  $('#ter-ok').onchange = e => { $('#ter-si').disabled = !e.target.checked; };
+  $('#ter-si').onclick = async () => { try { await api('terminos.aceptar', { version: t.version }); cerrarModal(); toast('Términos aceptados.', 'ok'); } catch (e) { toast(e.message, 'error'); } };
+}
+
+/** Asistente del primer ingreso: 5 pasos y se guarda todo junto al final. */
+function asistente(a) {
+  S.modalFijo = true;
+  const st = { paso: 0, terminos: false, empresa: a.empresa || '', cuit: '', email_avisos: (S.usuario && S.usuario.email) || '', responsable_inscripto: false, licencia_codigo: '',
+    cuentas: a.cuentas.map(c => Object.assign({ si: true }, c)), otra: '', otra_tipo: 'BANCO', rubro: '', conceptos: [] };
+  const PASOS = ['Términos', 'Tu negocio', 'Licencia', 'Cuentas', 'Rubro'];
+  const leer = () => {
+    const v = id => { const el = $('#' + id); return el ? (el.type === 'checkbox' ? el.checked : el.value.trim()) : undefined; };
+    if (st.paso === 0) st.terminos = v('asis-ter');
+    if (st.paso === 1) { st.empresa = v('asis-emp'); st.cuit = v('asis-cuit'); st.email_avisos = v('asis-mail'); st.responsable_inscripto = v('asis-ri'); }
+    if (st.paso === 2) st.licencia_codigo = v('asis-lic');
+    if (st.paso === 3) { document.querySelectorAll('.asis-cta').forEach(c => { st.cuentas[c.dataset.i].si = c.checked; }); st.otra = v('asis-otra'); st.otra_tipo = v('asis-otra-tipo'); }
+    if (st.paso === 4) document.querySelectorAll('.asis-con').forEach(c => { st.conceptos[c.dataset.i].si = c.checked; });
+  };
+  const valido = () => {
+    if (st.paso === 0 && !st.terminos) return 'Para usar el sistema tenés que aceptar los términos y condiciones.';
+    if (st.paso === 1 && !st.empresa) return 'Poné el nombre del negocio.';
+    if (st.paso === 1 && st.cuit && st.cuit.replace(/\D/g, '').length !== 11) return 'El CUIT tiene 11 números (o dejalo vacío).';
+    if (st.paso === 2 && st.licencia_codigo && !/^SG-[0-9A-F]{4}(-[0-9A-F]{4}){3}$/i.test(st.licencia_codigo.replace(/\s+/g, ''))) return 'El código tiene que ser como SG-XXXX-XXXX-XXXX-XXXX (o dejalo vacío).';
+    if (st.paso === 3 && !st.cuentas.some(c => c.si) && !st.otra) return 'Elegí al menos una cuenta.';
+    if (st.paso === 4 && !st.rubro) return 'Elegí el rubro.';
+    if (st.paso === 4 && !st.conceptos.some(c => c.si && c.tipo === 'INGRESO')) return 'Dejá al menos un concepto de ingreso.';
+    if (st.paso === 4 && !st.conceptos.some(c => c.si && c.tipo === 'GASTO')) return 'Dejá al menos un concepto de gasto.';
+    return '';
+  };
+  const cuerpo = () => {
+    if (st.paso === 0) return '<p class="small">Antes de empezar, leé las condiciones de uso del sistema.</p>' + terminosHtml(a.terminos) +
+      '<label class="check asis-ok"><input type="checkbox" id="asis-ter"' + (st.terminos ? ' checked' : '') + '><span>Leí y acepto los términos y condiciones.</span></label>';
+    if (st.paso === 1) return '<div class="form">' +
+      campoHtml({ n: 'x', label: 'Nombre del negocio', valor: st.empresa, req: true }).replace('f-x', 'asis-emp').replace('f-x', 'asis-emp') +
+      campoHtml({ n: 'y', label: 'CUIT (opcional)', valor: st.cuit, ph: '20-12345678-9' }).replace(/f-y/g, 'asis-cuit') +
+      campoHtml({ n: 'z', label: 'Mail para avisos', tipo: 'email', valor: st.email_avisos, ayuda: 'Ahí llegan los avisos de clientes que no pagaron a tiempo.' }).replace(/f-z/g, 'asis-mail') +
+      '<label class="check asis-item"><input type="checkbox" id="asis-ri"' + (st.responsable_inscripto ? ' checked' : '') + '> Soy responsable inscripto en IVA (si sos monotributista, dejalo sin tildar)</label></div>';
+    if (st.paso === 2) return '<p class="small">Cargá el código que te dio Sipymes. Si todavía no lo tenés, dejalo vacío: el sistema funciona 15 días y lo cargás después en Configuración → Licencia.</p>' +
+      '<div class="campo"><label for="asis-lic">Código de licencia</label><input id="asis-lic" type="text" class="mono" placeholder="SG-XXXX-XXXX-XXXX-XXXX" value="' + esc(st.licencia_codigo) + '" autocomplete="off" style="text-transform:uppercase"></div>' +
+      '<p class="muted small">Para controlar la licencia solo viaja este código: ningún dato de tu negocio sale de tu cuenta.</p>';
+    if (st.paso === 3) return '<p class="small">¿Dónde tenés la plata? Cada una es una cuenta de Tesorería. Después podés agregar más.</p>' +
+      st.cuentas.map((c, i) => '<label class="check asis-item"><input type="checkbox" class="asis-cta" data-i="' + i + '"' + (c.si ? ' checked' : '') + '> ' + esc(c.nombre) + ' <span class="chip">' + esc(c.tipo) + '</span></label>').join('') +
+      '<div class="filtros" style="margin-top:8px"><div class="campo"><label for="asis-otra">Otra (opcional)</label><input id="asis-otra" type="text" placeholder="Ej.: Banco Galicia" value="' + esc(st.otra) + '"></div>' +
+      '<div class="campo"><label for="asis-otra-tipo">Tipo</label>' + selectHtml('asis-otra-tipo', [['BANCO', 'Banco'], ['BILLETERA', 'Billetera virtual'], ['CAJA', 'Caja']], st.otra_tipo) + '</div></div>';
+    return '<div class="campo"><label for="asis-rubro">¿A qué se dedica el negocio?</label>' + selectHtml('asis-rubro', a.rubros.map(r => [r.id, r.nombre]), st.rubro, '', 'Elegí…') + '</div>' +
+      (st.rubro ? '<p class="small">Te sugerimos estos conceptos para clasificar ventas y gastos. Destildá los que no uses; después podés agregar o cambiar en Configuración.</p><div class="dos">' +
+        ['INGRESO', 'GASTO'].map(t => '<div><h3 class="small">' + (t === 'INGRESO' ? 'Ingresos (ventas)' : 'Gastos (compras)') + '</h3>' +
+          st.conceptos.map((c, i) => c.tipo !== t ? '' : '<label class="check asis-item"><input type="checkbox" class="asis-con" data-i="' + i + '"' + (c.si ? ' checked' : '') + '> ' + esc(c.nombre) + '</label>').join('') + '</div>').join('') + '</div>' : '');
+  };
+  const pintar = () => {
+    abrirModal('<div class="asis-pasos">' + PASOS.map((p, i) => '<span class="' + (i < st.paso ? 'hecho' : i === st.paso ? 'actual' : '') + '"><b>' + (i + 1) + '</b>' + p + '</span>').join('') + '</div>' +
+      '<h2>' + (st.paso === 0 ? 'Bienvenido a Si-Gestión' : PASOS[st.paso]) + '</h2>' + cuerpo() +
+      '<div class="modal-pie">' + (st.paso ? '<button type="button" class="btn" id="asis-atras">Atrás</button>' : '') +
+      '<button type="button" class="btn btn-primary" id="asis-sig">' + (st.paso === PASOS.length - 1 ? 'Terminar' : 'Siguiente') + '</button></div>', true);
+    if (st.paso === 0) { const t = $('#asis-ter'), b = $('#asis-sig'); b.disabled = !t.checked; t.onchange = () => { b.disabled = !t.checked; }; }
+    if (st.paso === 4) $('#asis-rubro').onchange = e => {
+      st.rubro = e.target.value; const r = a.rubros.find(x => x.id === st.rubro);
+      st.conceptos = r ? r.conceptos.map(c => Object.assign({ si: true }, c)) : []; pintar();
+    };
+    if ($('#asis-atras')) $('#asis-atras').onclick = () => { leer(); st.paso--; pintar(); };
+    $('#asis-sig').onclick = async () => {
+      leer();
+      const err = valido(); if (err) return toast(err, 'error');
+      if (st.paso < PASOS.length - 1) { st.paso++; return pintar(); }
+      const cuentas = st.cuentas.filter(c => c.si).map(c => ({ nombre: c.nombre, tipo: c.tipo }));
+      if (st.otra) cuentas.push({ nombre: st.otra, tipo: st.otra_tipo });
+      try {
+        $('#asis-sig').disabled = true;
+        const r = await api('asistente.guardar', { terminos: true, version: a.terminos.version, empresa: st.empresa, cuit: st.cuit, email_avisos: st.email_avisos,
+          responsable_inscripto: st.responsable_inscripto, licencia_codigo: st.licencia_codigo.replace(/\s+/g, ''), rubro: st.rubro, cuentas: cuentas,
+          conceptos: st.conceptos.filter(c => c.si).map(c => ({ nombre: c.nombre, tipo: c.tipo, rubro: c.rubro })) });
+        cerrarModal();
+        toast('¡Listo! Ya podés empezar a cargar.' + (r.error_licencia ? ' La licencia no se pudo consultar: ' + r.error_licencia : ''), r.error_licencia ? 'error' : 'ok');
+        S.forzar = true; await cargarMaestros(); await ir('inicio');
+      } catch (e) { toast(e.message, 'error'); $('#asis-sig').disabled = false; }
+    };
+  };
+  pintar();
 }
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { /* sin modo instalable */ });

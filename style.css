@@ -294,3 +294,18 @@ body.modo-demo {
 .banda-lic.rojo .btn-link { color: #fff; }
 .banda-lic > span:first-child { font-size: 24px; flex: 0 0 auto; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .5px; }
+
+/* Bloque 5: asistente del primer ingreso */
+.asis-pasos { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; font-size: 12px; color: var(--text-secondary); }
+.asis-pasos span { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 4px; border-radius: 99px; background: var(--border-light); }
+.asis-pasos b { width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: #fff; font-size: 11px; }
+.asis-pasos .actual { background: var(--primary-container); color: var(--primary-color); font-weight: 700; }
+.asis-pasos .actual b { background: var(--primary-color); color: #fff; }
+.asis-pasos .hecho b { background: var(--primary-color); color: #fff; }
+.terminos { max-height: 46vh; overflow: auto; border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 12px 14px; background: var(--bg-input); font-size: 13px; line-height: 1.45; }
+.terminos p { margin: 0 0 8px; }
+.check.asis-ok, .check.asis-item { display: flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer; }
+.check.asis-ok { margin: 12px 0 4px; padding: 10px 12px; border: 1px solid var(--primary-color); border-radius: var(--radius-sm); background: var(--primary-container); }
+.check.asis-item { padding: 6px 0; }
+.check.asis-ok input, .check.asis-item input { flex: 0 0 auto; }
+.setup-guia { display: block; text-align: center; margin-top: 14px; font-size: 14px; color: var(--primary-color); font-weight: 700; }

@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Si-Gestión – Guía de instalación</title>
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    body { background: var(--bg-color, #FAF7F0); }
+    .guia { max-width: 760px; margin: 0 auto; padding: 28px 18px 60px; line-height: 1.55; }
+    .guia header { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+    .guia header img { width: 52px; height: 52px; border-radius: 14px; }
+    .guia h1 { margin: 0; font-size: 26px; }
+    .guia .lead { color: var(--text-secondary); margin: 0 0 22px; }
+    .guia .card { margin-bottom: 14px; }
+    .guia h2 { display: flex; align-items: center; justify-content: flex-start; gap: 10px; font-size: 18px; margin: 0 0 8px; }
+    .guia h2 .n { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%; background: var(--primary-color); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 15px; }
+    .guia ol, .guia ul { margin: 6px 0 0; padding-left: 22px; }
+    .guia li { margin: 4px 0; }
+    .guia .boton { display: inline-block; padding: 1px 8px; border: 1px solid var(--border-color); border-radius: 6px; background: #fff; font-weight: 700; font-size: 14px; white-space: nowrap; }
+    .guia .nota { background: var(--warn-container); color: var(--warn-color); border-radius: 10px; padding: 10px 12px; margin-top: 10px; font-size: 14px; }
+    .guia .ok { background: var(--primary-container); border-radius: 10px; padding: 10px 12px; margin-top: 10px; font-size: 14px; }
+    .guia code { background: var(--border-light); padding: 1px 6px; border-radius: 5px; }
+  </style>
+</head>
+<body>
+  <main class="guia">
+    <header><img src="icons/icon-192.png" alt=""><h1>Guía de instalación</h1></header>
+    <p class="lead">Se hace una sola vez y tarda unos 15 minutos. Conviene hacerlo desde una computadora.</p>
+
+    <section class="card">
+      <h2>Antes de empezar</h2>
+      <ul>
+        <li>Una <b>cuenta de Google</b> del negocio (un Gmail). Ahí van a quedar tus datos: son tuyos y nadie más los ve.</li>
+        <li>El <b>link de copia</b> y el <b>código de licencia</b> que te mandó Sipymes.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2><span class="n">1</span>Hacé tu copia</h2>
+      <ol>
+        <li>Abrí el link de copia con tu cuenta de Google.</li>
+        <li>Tocá <span class="boton">Hacer una copia</span>. Ponele un nombre como <i>Si-Gestión – Datos de Mi Negocio</i>.</li>
+        <li>Queda en tu Drive. Esa planilla es tu base de datos: <b>no la borres ni la compartas</b>.</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2><span class="n">2</span>Abrí el servidor</h2>
+      <ol>
+        <li>En tu copia, entrá al menú <span class="boton">Extensiones</span> → <span class="boton">Apps Script</span>.</li>
+        <li>Se abre el servidor del sistema, que ya viene dentro de tu planilla. <b>No cambies nada.</b></li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2><span class="n">3</span>Publicalo</h2>
+      <ol>
+        <li>Arriba a la derecha: <span class="boton">Implementar</span> → <span class="boton">Nueva implementación</span>.</li>
+        <li>En el engranaje ⚙ de "Seleccionar tipo", elegí <span class="boton">Aplicación web</span>.</li>
+        <li>Completá así:
+          <ul>
+            <li>Descripción: <code>Si-Gestión</code></li>
+            <li>Ejecutar como: <b>Yo</b> (tu mail)</li>
+            <li>Quién tiene acceso: <b>Cualquier usuario</b></li>
+          </ul>
+        </li>
+        <li>Tocá <span class="boton">Implementar</span>.</li>
+      </ol>
+      <p class="ok">"Cualquier usuario" significa que la aplicación puede recibir pedidos, pero nadie entra sin tu usuario y tu contraseña.</p>
+    </section>
+
+    <section class="card">
+      <h2><span class="n">4</span>Dale permiso</h2>
+      <ol>
+        <li>Google te pide autorizar: <span class="boton">Autorizar acceso</span> y elegí tu cuenta.</li>
+        <li>Si aparece <i>"Google no verificó esta app"</i>, tocá <span class="boton">Configuración avanzada</span> → <span class="boton">Ir a … (no seguro)</span> → <span class="boton">Permitir</span>.</li>
+      </ol>
+      <p class="nota">Ese aviso aparece porque el servidor es tuyo: corre dentro de tu propia cuenta y no lo publica ninguna empresa en la tienda de Google. Los permisos son para: leer y escribir tu planilla, guardar copias de seguridad en tu Drive, mandarte avisos y el código para recuperar la contraseña por mail, consultar la licencia (solo viaja el código) y generar solo las facturas de abono el día 1.</p>
+    </section>
+
+    <section class="card">
+      <h2><span class="n">5</span>Copiá la dirección</h2>
+      <ol>
+        <li>Al terminar aparece la <b>URL de la aplicación web</b>, que termina en <code>/exec</code>.</li>
+        <li>Copiala. Si la perdés, la volvés a ver en <span class="boton">Implementar</span> → <span class="boton">Gestionar implementaciones</span>.</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2><span class="n">6</span>Entrá a la app</h2>
+      <ol>
+        <li>Abrí <a id="app-url" href="./">la app de Si-Gestión</a>.</li>
+        <li>Pegá la dirección y tocá <span class="boton">Continuar</span>.</li>
+        <li>Creá tu <b>usuario principal</b>: tu nombre, tu mail y una contraseña que solo sepas vos.</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2><span class="n">7</span>Completá el asistente</h2>
+      <p>Son cinco pasos: aceptar los términos, los datos del negocio, el código de licencia, dónde tenés la plata (caja, banco, Mercado Pago) y a qué te dedicás, para sugerirte los conceptos de ventas y gastos. Todo se puede cambiar después en Configuración.</p>
+    </section>
+
+    <section class="card">
+      <h2><span class="n">8</span>Instalala en la compu y en el celular</h2>
+      <ul>
+        <li>En la compu, con Chrome: menú ⋮ → <span class="boton">Instalar Si-Gestión</span>.</li>
+        <li>En el celular: abrí la app en el navegador → menú → <span class="boton">Agregar a la pantalla principal</span>, pegá la misma dirección y entrá con tu usuario.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>Seguridad y soporte</h2>
+      <ul>
+        <li>Sipymes <b>nunca</b> te va a pedir tu contraseña.</li>
+        <li>Si necesitás ayuda, podés compartir tu planilla con Sipymes por un rato y quitarle el acceso al terminar.</li>
+        <li>Si te olvidás la contraseña, en la pantalla de entrada tocá "Me olvidé la contraseña": te llega un código a tu mail.</li>
+      </ul>
+    </section>
+  </main>
+  <script>document.getElementById('app-url').textContent = location.origin + location.pathname.replace(/guia\.html$/, '');</script>
+</body>
+</html>
