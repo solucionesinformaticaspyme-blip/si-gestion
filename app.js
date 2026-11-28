@@ -106,7 +106,7 @@ const LECTURAS = new Set(['inicio', 'clientes.listar', 'abonos.listar', 'ventas.
   'cobrar.estadoCuenta', 'proveedores.listar', 'compras.listar', 'pagar.saldos', 'pagar.pendientes', 'pagar.pagos', 'pagar.estadoCuenta',
   'tesoreria.saldos', 'tesoreria.movimientos', 'tesoreria.paraRetirar', 'informes.rentabilidad', 'informes.conceptos', 'informes.saldos',
   'informes.retiros', 'informes.iva', 'config.leer', 'gastos.estado', 'respaldo.estado', 'maestra.estado', 'maestra.apps']);
-const SIN_CAMBIOS = new Set(['clave.estado', 'arca.analizar', 'arca.sinIdentificar', 'usuarios.yo', 'acceso.salir', 'acceso.estado', 'acceso.entrar', 'acceso.recuperar', 'acceso.restablecer', 'acceso.crearPrincipal', 'cobrar.estadoCuentaPdf', 'pagar.estadoCuentaPdf', 'informes.pdf', 'lote']);   // consultas que no se guardan
+const SIN_CAMBIOS = new Set(['clave.estado', 'arca.analizar', 'arca.sinIdentificar', 'licencias.listar', 'licencia.estado', 'usuarios.yo', 'acceso.salir', 'acceso.estado', 'acceso.entrar', 'acceso.recuperar', 'acceso.restablecer', 'acceso.crearPrincipal', 'cobrar.estadoCuentaPdf', 'pagar.estadoCuentaPdf', 'informes.pdf', 'lote']);   // consultas que no se guardan
 const NO_PRECARGAR = new Set(['gastos.estado']);   // consulta la app de gastos: solo cuando se abre Configuración
 const LS_CACHE = 'sg_cache2', FRESCO_MS = 20000, MAX_GUARDADOS = 80;   // "2": descarta lo guardado por versiones anteriores de la app
 const CACHE = {}, EN_CURSO = {};
@@ -372,11 +372,15 @@ function permisoBoton(act, c) {
   if (['maestraSync', 'respaldoHacer', 'gastosReintentar'].indexOf(act) >= 0) return ['config'];
   return null;
 }
+const LEER_EN_SOLO_LECTURA = ['infExcel', 'infPdf', 'cuenta', 'pdf', 'estado', 'respaldoHacer'];
+function soloLectura() { return !!(S.licencia && S.licencia.solo_lectura); }
 function filtrarPermisos(raiz) {
-  if (esPrincipal() || !raiz) return;
+  if (!raiz || (esPrincipal() && !soloLectura())) return;
   raiz.querySelectorAll('[data-act]').forEach(el => {
     const need = permisoBoton(el.dataset.act, el.dataset.c);
-    if (!need || need.some(puede)) return;
+    if (!need) return;
+    const ok = soloLectura() ? LEER_EN_SOLO_LECTURA.indexOf(el.dataset.act) >= 0 && need.some(puede) : need.some(puede);
+    if (ok) return;
     if (el.classList.contains('link')) el.replaceWith(document.createTextNode(el.textContent)); else el.remove();
   });
 }
@@ -422,6 +426,8 @@ async function cargarMaestros() {
   if (tc) tc.setAttribute('content', S.modo === 'DEMO' ? '#F3F2FA' : '#FAF7F0');
   const b = $('#banda-demo');
   if (b) b.classList.toggle('hidden', S.modo !== 'DEMO');
+  S.licencia = r[0].licencia || null;
+  pintarBandaLic();
   const a = PERFILES.find(p => p.activo);
   if (a && a.url === S.url && S.config.empresa && a.nombre !== S.config.empresa) { a.nombre = S.config.empresa; guardarPerfiles(PERFILES); }
 }
@@ -545,7 +551,8 @@ VISTAS.cliente = async function (id) {
     return '<span class="chip">Histórico</span>';
   }
   abonos.sort((a, b) => (a.vigencia_desde < b.vigencia_desde ? 1 : -1));
-  $('#main').innerHTML = datosEntidad('VENTA', c) +
+  if (S.modo === 'COMPLETO' && puede('config')) api('licencias.listar', {}, { silencioso: true }).then(r => pintarLicCliente(c, r)).catch(() => {});
+  $('#main').innerHTML = datosEntidad('VENTA', c) + (S.modo === 'COMPLETO' && puede('config') ? '<section class="card" id="lic-cli"><h2>Licencia de Si-Gestión</h2><p class="muted small">Consultando…</p></section>' : '') +
     '<section class="card"><h2>Abono mensual ' + boton('aboNuevo', 'Nuevo abono o aumento', 'add', ' data-id="' + id + '"', 'btn-sm') + '</h2>' +
     tabla([{ t: 'Vigente desde' }, { t: 'Concepto', c: 'hm' }, { t: 'Importe', c: 'num' }, { t: 'Estado' }, { t: '' }],
       abonos.map(a => ({ attr: a.estado === 'ANULADO' ? 'class="anulado"' : '', c: [fecha(a.vigencia_desde), esc(a.concepto) + (a.detalle ? '<br><span class="muted small">' + esc(a.detalle) + '</span>' : ''),
@@ -932,7 +939,7 @@ VISTAS.config = async function () {
   await cargarMaestros();
   const g = S.config;
   const tipoChip = c => '<span class="chip ' + (c.tipo === 'GASTO' ? 'naranja' : 'azul') + '">' + (c.tipo === 'GASTO' ? 'Gasto' : 'Ingreso') + '</span>';
-  $('#main').innerHTML = cardsCuenta() + (puede('config') ? '<div class="dos">' +
+  $('#main').innerHTML = (S.modo === 'CLIENTE' && esPrincipal() ? cardLicencia() : '') + cardsCuenta() + (puede('config') ? '<div class="dos">' +
     '<section class="card"><h2>General</h2><form id="cfg" class="form">' +
     campoHtml({ n: 'empresa', label: 'Nombre de la empresa', valor: g.empresa }) +
     campoHtml({ n: 'dia_limite_default', label: 'Día límite de cobro general', tipo: 'number', step: 1, min: 1, max: 31, valor: g.dia_limite_default, ayuda: 'Se usa para los clientes que no tienen un día propio.' }) +
@@ -953,6 +960,7 @@ VISTAS.config = async function () {
       icoBtn('ctaEditar', 'edit', 'Editar', ' data-id="' + c.id + '"')] }))) + '</section></div>' +
     (S.modo === 'DEMO' ? '<section class="card"><h2>Datos de demostración ' + boton('demoReiniciar', 'Reiniciar datos de demo', 'restart_alt', '', 'btn-sm') + '</h2>' +
       '<p class="small">Esta es la versión de demostración: los datos son inventados y no tienen nada que ver con tu versión. Antes de mostrarla, reiniciala para que las fechas queden al día.</p></section>' : '') +
+    (S.modo === 'COMPLETO' ? '<section class="card"><h2>Licencias de tus clientes</h2><div id="licencias-cfg"><p class="muted small">Consultando…</p></div></section>' : '') +
     (S.modo === 'COMPLETO' ? '<section class="card"><h2>Copia para un cliente ' + boton('plantillaPreparar', 'Preparar copia para un cliente', 'content_copy', '', 'btn-sm') + '</h2><div id="plantilla-cfg"><p class="muted small">Consultando…</p></div></section>' +
       '<section class="card"><h2>Planilla MAESTRA ' + boton('maestraSync', 'Actualizar ahora', 'sync', '', 'btn-sm') + '</h2><div id="maestra-cfg"><p class="muted small">Consultando…</p></div></section>' : '') +
     (S.modo !== 'DEMO' ? '<section class="card"><h2>Copia de seguridad ' + boton('respaldoHacer', 'Hacer una copia ahora', 'backup', '', 'btn-sm') + '</h2><div id="respaldo-cfg"><p class="muted small">Consultando…</p></div></section>' : '') +
@@ -974,6 +982,7 @@ VISTAS.config = async function () {
     api('maestra.apps', {}, { silencioso: true }).then(a => { S.apps = a; }).catch(() => {});
     api('maestra.estado', {}, { silencioso: true }).then(pintarMaestra).catch(() => {});
     api('plantilla.estado', {}, { silencioso: true }).then(pintarPlantilla).catch(() => {});
+    api('licencias.listar', {}, { silencioso: true }).then(pintarLicencias).catch(() => {});
   }
   if (S.modo !== 'DEMO') api('respaldo.estado', {}, { silencioso: true }).then(r => {
     const el = $('#respaldo-cfg'); if (!el) return;
@@ -983,6 +992,81 @@ VISTAS.config = async function () {
   }).catch(() => {});
   if (S.modo === 'COMPLETO') api('gastos.estado', {}, { silencioso: true }).then(pintarGastos).catch(e => { const el = $('#gastos-cfg'); if (el) el.innerHTML = '<p class="neg small">' + esc(e.message) + '</p>'; });
 };
+
+// ------------------------------------------------------------ Licencia (bloque 4)
+const LIC_TXT = { VIGENTE: ['verde', 'Vigente'], GRACIA: ['ambar', 'En gracia'], VENCIDA: ['rojo', 'Solo lectura'], PENDIENTE: ['ambar', 'Sin confirmar'] };
+const LIC_MODO = { AUTO: 'Automática (según lo que te debe)', SIN_CARGO: 'Sin cargo (siempre vigente)', BAJA: 'Dada de baja' };
+function chipLic(e) { const t = LIC_TXT[e] || ['', e]; return '<span class="chip ' + t[0] + '">' + t[1] + '</span>'; }
+
+/** Banda fija arriba, en la copia del negocio, cuando la licencia no está al día. */
+function pintarBandaLic() {
+  const b = $('#banda-lic'); if (!b) return;
+  const l = S.licencia, mostrar = l && (l.estado !== 'VIGENTE' || l.motivo === 'sin_conexion');
+  b.classList.toggle('hidden', !mostrar);
+  if (!mostrar) return;
+  const ir = ' <button type="button" class="btn-link" data-act="nav" data-v="config">Ver licencia</button>';
+  let t;
+  if (l.estado === 'VENCIDA') t = '<b>Solo lectura.</b> ' + (l.motivo === 'impago' ? 'La licencia está impaga.' : l.motivo === 'sin_conexion' ? 'Hace ' + l.sin_conexion + ' días que no se puede consultar la licencia.' : 'Falta un código de licencia válido.') +
+    ' Podés ver y exportar todo, pero no cargar datos nuevos.';
+  else if (l.estado === 'GRACIA') t = '<b>La licencia está impaga.</b> El ' + fecha(l.lectura_desde) + ' el sistema pasa a solo lectura.';
+  else if (l.estado === 'PENDIENTE') t = '<b>' + (l.motivo === 'sin_codigo' ? 'Cargá tu código de licencia.' : l.motivo === 'codigo_invalido' ? 'El código de licencia no es válido.' : 'Todavía no se pudo confirmar la licencia.') + '</b> Si no, el ' + fecha(l.lectura_desde) + ' el sistema pasa a solo lectura.';
+  else t = '<b>No se pudo consultar la licencia.</b> Si no se resuelve, el ' + fecha(l.aviso_corte) + ' el sistema pasa a solo lectura.';
+  b.className = 'banda-lic ' + (l.estado === 'VENCIDA' ? 'rojo' : 'ambar');
+  b.innerHTML = ico(l.estado === 'VENCIDA' ? 'lock' : 'warning') + '<span>' + t + (esPrincipal() ? ir : '') + '</span>';
+}
+
+/** Configuración de la copia del negocio: su código y el estado. Solo el principal. */
+function cardLicencia() {
+  const l = S.licencia || {};
+  return '<section class="card"><h2>Licencia ' + chipLic(l.estado) + '</h2>' +
+    (l.negocio ? '<p class="small">Licencia de <b>' + esc(l.negocio) + '</b>.' + (l.hasta && l.estado === 'VIGENTE' ? '' : '') + '</p>' : '') +
+    (l.estado === 'GRACIA' ? '<p class="small">Hay una mensualidad impaga. El <b>' + fecha(l.lectura_desde) + '</b> el sistema pasa a solo lectura.</p>' : '') +
+    (l.estado === 'VENCIDA' ? '<p class="small neg">En solo lectura: podés ver y exportar todo, pero no cargar datos nuevos. Cuando se regularice, tocá "Consultar ahora".</p>' : '') +
+    '<form id="lic-form" class="form"><div class="campo"><label for="lic-cod">Código de licencia</label><input id="lic-cod" type="text" placeholder="SG-XXXX-XXXX-XXXX-XXXX" value="' + esc(l.codigo || '') + '" autocomplete="off" style="text-transform:uppercase"></div>' +
+    (!l.url ? '<div class="campo"><label for="lic-url">Dirección para consultar la licencia</label><input id="lic-url" type="url" placeholder="https://script.google.com/…"><small>Te la pasa Sipymes junto con el código.</small></div>' : '') +
+    '<div class="acciones">' + boton('licGuardar', 'Guardar y consultar', 'verified', '', 'btn-primary btn-sm') + (l.codigo ? boton('licConsultar', 'Consultar ahora', 'sync', '', 'btn-sm') : '') + '</div></form>' +
+    '<p class="muted small" style="margin-top:8px">' + (l.consultado ? 'Última consulta: ' + esc(fecha(l.consultado.slice(0, 10)) + ' ' + l.consultado.slice(11, 16)) + '. ' : '') +
+    'Se consulta sola una vez por día. Solo viaja el código: ningún dato de tu negocio sale de tu cuenta.' + (l.error ? '<br><span class="neg">Último error: ' + esc(l.error) + '</span>' : '') + '</p></section>';
+}
+
+/** Tu versión: tarjeta "Licencias de tus clientes" en Configuración. */
+function pintarLicencias(r) {
+  const el = $('#licencias-cfg'); if (!el) return;
+  const conc = S.conceptos.filter(c => c.tipo === 'INGRESO');
+  el.innerHTML = (r.lista.length ? tabla([{ t: 'Cliente' }, { t: 'Código', c: 'hm' }, { t: 'Estado' }, { t: 'Solo lectura desde', c: 'hm' }, { t: 'Última consulta', c: 'hm' }],
+      r.lista.map(l => ({ c: ['<button class="link" data-act="entVer" data-c="VENTA" data-id="' + l.cliente_id + '">' + esc(l.nombre) + '</button><br><span class="muted small">' + esc(LIC_MODO[l.modo]) + '</span>',
+        '<span class="mono small">' + esc(l.codigo) + '</span>', chipLic(l.estado), l.lectura_desde ? fecha(l.lectura_desde) : '—',
+        l.ultima_consulta ? esc(fecha(l.ultima_consulta.slice(0, 10))) : '<span class="muted">Nunca</span>'] })))
+      : '<p class="small">Ningún cliente tiene licencia todavía. Se la das desde su ficha.</p>') +
+    '<div class="filtros" style="margin-top:10px"><div class="campo"><label for="lic-conc">Concepto de la licencia</label>' +
+      selectHtml('lic-conc', conc.map(c => [c.id, c.nombre]), r.concepto_id, '', 'Todas las facturas del cliente') + '</div>' +
+      '<div class="campo" style="align-self:end">' + boton('licConcGuardar', 'Guardar', 'save', '', 'btn-sm') + '</div></div>' +
+    '<p class="muted small" style="margin-top:8px">Automática: la factura impaga más vieja de ese concepto le da un mes de uso; después tiene ' + r.gracia + ' días de gracia con aviso y queda en solo lectura (siempre puede ver y exportar). ' +
+      'Si su copia no puede consultarte, sigue ' + r.sin_conexion + ' días con el último estado.</p>' +
+    (r.url ? '<div class="campo" style="margin-top:8px"><label for="lic-url-tuya">Dirección de consulta (va sola en la copia para un cliente)</label><input id="lic-url-tuya" type="text" readonly value="' + esc(r.url) + '"></div>' : '');
+}
+
+/** Tu versión: la licencia en la ficha de un cliente. */
+function pintarLicCliente(c, r) {
+  const el = $('#lic-cli'); if (!el) return;
+  const l = r.lista.find(x => x.cliente_id === c.id);
+  if (!l) {
+    el.innerHTML = '<h2>Licencia de Si-Gestión ' + boton('licGenerar', 'Darle licencia', 'key', ' data-id="' + c.id + '"', 'btn-sm') + '</h2>' +
+      '<p class="muted small">No tiene. Al dársela se genera su código, que el negocio carga en Configuración → Licencia de su copia.</p>';
+    return;
+  }
+  el.innerHTML = '<h2>Licencia de Si-Gestión ' + chipLic(l.estado) + '</h2>' +
+    '<div class="campo"><label for="lic-cod-cli">Código</label><input id="lic-cod-cli" type="text" readonly value="' + esc(l.codigo) + '" class="mono"></div>' +
+    '<div class="acciones">' + boton('licCopiar', 'Copiar código', 'content_copy', '', 'btn-sm') + boton('licGenerar', 'Cambiar código', 'autorenew', ' data-id="' + c.id + '" data-nuevo="1"', 'btn-sm') +
+      boton('licQuitar', 'Quitar licencia', 'key_off', ' data-id="' + c.id + '"', 'btn-sm') + '</div>' +
+    '<div class="filtros" style="margin-top:10px"><div class="campo"><label for="lic-modo">Modo</label>' + selectHtml('lic-modo', Object.keys(LIC_MODO).map(k => [k, LIC_MODO[k]]), l.modo) + '</div>' +
+      '<div class="campo' + (l.modo === 'BAJA' ? '' : ' hidden') + '" id="c-lic-baja"><label for="lic-baja">Baja desde</label><input id="lic-baja" type="date" value="' + esc(l.baja || hoy()) + '"></div>' +
+      '<div class="campo" style="align-self:end">' + boton('licModo', 'Guardar', 'save', ' data-id="' + c.id + '"', 'btn-sm') + '</div></div>' +
+    '<p class="small" style="margin-top:8px">' + (l.estado === 'VIGENTE' ? (l.impago ? 'Tiene una factura impaga del ' + fecha(l.impago.fecha) + ': usa hasta el ' + fecha(l.hasta) + ' y queda en solo lectura el ' + fecha(l.lectura_desde) + '.' : 'Al día.') :
+      l.estado === 'GRACIA' ? 'En gracia: queda en solo lectura el ' + fecha(l.lectura_desde) + '.' : 'En solo lectura desde el ' + fecha(l.lectura_desde) + '.') +
+      ' Última consulta de su copia: ' + (l.ultima_consulta ? esc(fecha(l.ultima_consulta.slice(0, 10)) + ' ' + l.ultima_consulta.slice(11, 16)) : 'nunca') + '.</p>';
+  $('#lic-modo').onchange = e => $('#c-lic-baja').classList.toggle('hidden', e.target.value !== 'BAJA');
+}
 
 /** Tarjeta "Copia para un cliente" de Configuración. */
 function pintarPlantilla(p) {
@@ -1860,6 +1944,32 @@ const ACT = {
     toast('Copia de seguridad hecha (' + r.ultimo + ').', 'ok');
     recargar();
   },
+  licGuardar: async () => {
+    const v = { codigo: $('#lic-cod').value.trim() };
+    if ($('#lic-url')) v.url = $('#lic-url').value.trim();
+    const r = await api('licencia.guardar', v);
+    toast(r.error_consulta ? 'Código guardado, pero no se pudo consultar: ' + r.error_consulta : 'Licencia ' + (LIC_TXT[r.estado] || ['', r.estado])[1].toLowerCase() + '.', r.error_consulta ? 'error' : 'ok');
+    S.forzar = true; recargar();
+  },
+  licConsultar: async () => {
+    try { const r = await api('licencia.consultar'); toast(r.estado === 'VENCIDA' ? 'Sigue en solo lectura.' : 'Licencia ' + (LIC_TXT[r.estado] || ['', r.estado])[1].toLowerCase() + '.', r.estado === 'VIGENTE' ? 'ok' : 'error'); }
+    catch (e) { toast('No se pudo consultar: ' + e.message, 'error'); }
+    S.forzar = true; recargar();
+  },
+  licGenerar: async d => {
+    if (d.nuevo && !confirm('¿Cambiar el código? El anterior deja de funcionar y el negocio tiene que cargar el nuevo.')) return;
+    await api('licencias.guardar', { cliente_id: d.id, generar: !!d.nuevo }); toast(d.nuevo ? 'Código nuevo generado.' : 'Licencia creada.', 'ok'); recargar();
+  },
+  licQuitar: async d => {
+    if (!confirm('¿Quitarle la licencia? Su copia deja de reconocer el código y en ' + 15 + ' días queda en solo lectura.')) return;
+    await api('licencias.guardar', { cliente_id: d.id, quitar: true }); toast('Licencia quitada.', 'ok'); recargar();
+  },
+  licModo: async d => {
+    const modo = $('#lic-modo').value;
+    await api('licencias.guardar', { cliente_id: d.id, modo: modo, baja: modo === 'BAJA' ? $('#lic-baja').value : '' }); toast('Licencia guardada.', 'ok'); recargar();
+  },
+  licCopiar: () => { const i = $('#lic-cod-cli'); i.select(); navigator.clipboard ? navigator.clipboard.writeText(i.value).then(() => toast('Código copiado.', 'ok')) : (document.execCommand('copy'), toast('Código copiado.', 'ok')); },
+  licConcGuardar: async () => { await api('config.guardar', { licencia_concepto_id: $('#lic-conc').value }); toast('Concepto de la licencia guardado.', 'ok'); recargar(); },
   cfgGuardar: async () => {
     const v = { empresa: $('#f-empresa').value.trim(), dia_limite_default: $('#f-dia_limite_default').value.trim(), email_avisos: $('#f-email_avisos').value.trim() };
     if ($('#f-maestra_id')) v.maestra_id = $('#f-maestra_id').value.trim();

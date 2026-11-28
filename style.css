@@ -286,3 +286,11 @@ body.modo-demo {
 .sid-cuit { width: 140px; height: 40px; }
 .cruce.alerta h2 { color: var(--danger-color); }
 .btn:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+
+/* Bloque 4: licencia */
+.banda-lic { display: flex; gap: 10px; align-items: center; border-radius: 10px; padding: 10px 14px; margin: 0 0 14px; font-size: 14px; }
+.banda-lic.ambar { background: var(--warn-container); color: var(--warn-color); border: 1px solid #F0D58A; }
+.banda-lic.rojo { background: var(--danger-color); color: #fff; }
+.banda-lic.rojo .btn-link { color: #fff; }
+.banda-lic > span:first-child { font-size: 24px; flex: 0 0 auto; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .5px; }
