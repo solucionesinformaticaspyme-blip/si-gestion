@@ -265,3 +265,24 @@ body.modo-demo {
   .grilla.con-ars .g-total > span:first-child { margin-bottom: 2px; }
 }
 
+
+/* Bloque 3b: archivo de ARCA cruzado y comprobantes sin identificar */
+.btn-link { background: none; border: 0; padding: 0; font: inherit; color: var(--primary-color); font-weight: 700; text-decoration: underline; cursor: pointer; }
+.cruce { text-align: center; padding: 4px 4px 0; }
+.cruce h2 { margin: 6px 0 10px; }
+.cruce p { margin: 0 0 10px; }
+.cruce-ico { width: 64px; height: 64px; margin: 0 auto; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--danger-container); color: var(--danger-color); }
+.cruce-ico span { font-size: 36px; }
+.cruce-ico.info { background: var(--primary-container); color: var(--primary-color); }
+.cruce-flecha { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 4px 0 12px; font-weight: 700; }
+.cruce-flecha .chip { font-size: 14px; padding: 6px 12px; }
+.cruce-ok { display: flex; align-items: center; justify-content: center; gap: 10px; text-align: left; padding: 12px 14px; margin: 6px 0 4px; border: 2px solid var(--danger-color); border-radius: var(--radius-sm); background: var(--danger-container); cursor: pointer; font-size: 14px; }
+.cruce-ok input { flex: 0 0 auto; accent-color: var(--danger-color); }
+.banda-cruce { display: flex; gap: 12px; align-items: center; padding: 12px 14px; margin: 0 0 12px; border-radius: var(--radius-sm); background: var(--danger-color); color: #fff; font-size: 14px; }
+.banda-cruce > span { font-size: 30px; flex: 0 0 auto; }
+.modal-pie.col { flex-direction: column; align-items: stretch; }
+.modal-pie.col .btn { width: 100%; justify-content: center; }
+.sid-nom { min-width: 200px; height: 40px; }
+.sid-cuit { width: 140px; height: 40px; }
+.cruce.alerta h2 { color: var(--danger-color); }
+.btn:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }

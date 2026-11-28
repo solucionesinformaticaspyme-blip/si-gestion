@@ -106,7 +106,7 @@ const LECTURAS = new Set(['inicio', 'clientes.listar', 'abonos.listar', 'ventas.
   'cobrar.estadoCuenta', 'proveedores.listar', 'compras.listar', 'pagar.saldos', 'pagar.pendientes', 'pagar.pagos', 'pagar.estadoCuenta',
   'tesoreria.saldos', 'tesoreria.movimientos', 'tesoreria.paraRetirar', 'informes.rentabilidad', 'informes.conceptos', 'informes.saldos',
   'informes.retiros', 'informes.iva', 'config.leer', 'gastos.estado', 'respaldo.estado', 'maestra.estado', 'maestra.apps']);
-const SIN_CAMBIOS = new Set(['clave.estado', 'arca.analizar', 'usuarios.yo', 'acceso.salir', 'acceso.estado', 'acceso.entrar', 'acceso.recuperar', 'acceso.restablecer', 'acceso.crearPrincipal', 'cobrar.estadoCuentaPdf', 'pagar.estadoCuentaPdf', 'informes.pdf', 'lote']);   // consultas que no se guardan
+const SIN_CAMBIOS = new Set(['clave.estado', 'arca.analizar', 'arca.sinIdentificar', 'usuarios.yo', 'acceso.salir', 'acceso.estado', 'acceso.entrar', 'acceso.recuperar', 'acceso.restablecer', 'acceso.crearPrincipal', 'cobrar.estadoCuentaPdf', 'pagar.estadoCuentaPdf', 'informes.pdf', 'lote']);   // consultas que no se guardan
 const NO_PRECARGAR = new Set(['gastos.estado']);   // consulta la app de gastos: solo cuando se abre Configuración
 const LS_CACHE = 'sg_cache2', FRESCO_MS = 20000, MAX_GUARDADOS = 80;   // "2": descarta lo guardado por versiones anteriores de la app
 const CACHE = {}, EN_CURSO = {};
@@ -1234,16 +1234,56 @@ function importarArca(circ) {
     '<li>Descargá el resultado en <b>Excel</b> o <b>CSV</b>. Podés quitar columnas: las mínimas son Fecha, Tipo, Punto de Venta, Número Desde e Imp. Total.</li>' +
     '<li>Elegí el archivo acá. Lo que ya importaste antes se reconoce y no se duplica.</li></ol>' +
     '<div class="campo"><label for="arca-archivo">Archivo de Mis Comprobantes</label><input id="arca-archivo" type="file" accept=".xlsx,.csv,.txt"></div>' +
+    '<div id="arca-pend"></div>' +
     '<div class="modal-pie"><button type="button" class="btn" data-act="cerrar">Cancelar</button></div>');
+  api('arca.sinIdentificar', { circuito: circ }).then(r => {
+    const n = r.lista.length, box = $('#arca-pend');
+    if (!n || !box) return;
+    box.innerHTML = '<p class="small" style="margin-top:6px">' + ico('person_search') + ' Tenés <b>' + n + ' ' + palabraArca(circ, n) + '</b> de ' + (circ === 'COMPRA' ? 'proveedores' : 'clientes') +
+      ' sin identificar. <button type="button" class="btn-link" id="arca-ir-asignar">Asignarlas ahora</button></p>';
+    $('#arca-ir-asignar').onclick = () => asignarArcaPend(circ);
+  }).catch(() => {});
   $('#arca-archivo').addEventListener('change', async e => {
     const f = e.target.files[0]; if (!f) return;
     try {
       cargando(true);
       const tabla = /\.xlsx$/i.test(f.name) ? await leerXlsx(await f.arrayBuffer()) : leerCsv(await f.text());
       const r = interpretarArca(tabla, circ);
+      const cruzado = r.circuito !== circ;
+      if (cruzado) {
+        cargando(false);
+        const seguir = await confirmarCruceArca(circ, r.circuito, f.name);
+        cargando(true);
+        if (!seguir) return importarArca(circ);
+      }
       const an = await api('arca.analizar', { circuito: r.circuito, filas: r.filas });
-      revisarArca(r.circuito, r.filas, an, r.circuito !== circ);
-    } catch (err) { toast(err.message, 'error'); e.target.value = ''; } finally { cargando(false); }
+      revisarArca(r.circuito, r.filas, an, cruzado);
+    } catch (err) { toast(err.message, 'error'); if (e.target) e.target.value = ''; } finally { cargando(false); }
+  });
+}
+
+/** "venta"/"ventas"/"compra"/"compras" según el circuito y la cantidad. */
+function palabraArca(circ, n) { return (circ === 'COMPRA' ? 'compra' : 'venta') + (n === 1 ? '' : 's'); }
+
+/** El archivo no corresponde a la pantalla: se frena con un cartel bien visible y hay que confirmarlo a propósito. */
+function confirmarCruceArca(pantalla, archivo, nombre) {
+  const es = archivo === 'VENTA' ? 'VENTAS' : 'COMPRAS', estoy = pantalla === 'VENTA' ? 'Ventas' : 'Compras';
+  const tipo = archivo === 'VENTA' ? 'emitidos' : 'recibidos';
+  return new Promise(res => {
+    abrirModal('<div class="cruce alerta">' +
+      '<div class="cruce-ico">' + ico('sync_problem') + '</div>' +
+      '<h2>Este archivo es de ' + es + '</h2>' +
+      '<p>Estás en <b>' + estoy + '</b>, pero <b>' + esc(nombre) + '</b> es de comprobantes <b>' + tipo + '</b> de ARCA.</p>' +
+      '<div class="cruce-flecha"><span class="chip">Pantalla: ' + estoy + '</span>' + ico('arrow_forward') + '<span class="chip rojo">Archivo: ' + es + '</span></div>' +
+      '<p class="small">Si seguís, los comprobantes se cargan como <b>' + es.toLowerCase() + '</b> (no como ' + estoy.toLowerCase() + ') y van a aparecer en ' +
+        (archivo === 'VENTA' ? 'Ventas y en Cuentas a cobrar' : 'Compras y en Cuentas a pagar') + '. Si te equivocaste de archivo, elegí otro.</p>' +
+      '<label class="check cruce-ok"><input type="checkbox" id="cruce-entiendo"><span>Entiendo: quiero cargar <b>' + es.toLowerCase() + '</b> desde ' + estoy + '.</span></label>' +
+      '</div>' +
+      '<div class="modal-pie"><button type="button" class="btn btn-danger" id="cruce-si" disabled>Cargar como ' + es.toLowerCase() + '</button>' +
+      '<button type="button" class="btn btn-primary" id="cruce-no">Elegir otro archivo</button></div>');
+    $('#cruce-entiendo').onchange = e => { $('#cruce-si').disabled = !e.target.checked; };
+    $('#cruce-no').onclick = () => res(false);
+    $('#cruce-si').onclick = () => res(true);
   });
 }
 
@@ -1265,8 +1305,9 @@ function revisarArca(circ, filas, an, cambio) {
       '<span class="chip ' + est[0] + '">' + est[1] + '</span>' + (a.con_iva ? ' <span class="chip">IVA</span>' : '') +
         (a.error || a.aviso ? '<br><span class="muted small">' + esc(a.error || a.aviso) + '</span>' : '')] };
   });
-  abrirModal('<h2>Revisá antes de importar</h2>' +
-    (cambio ? '<p class="small"><b>Atención:</b> el archivo es de comprobantes ' + (compra ? 'recibidos: se cargan como compras.' : 'emitidos: se cargan como ventas.') + '</p>' : '') +
+  abrirModal('<h2>Revisá las ' + (compra ? 'compras' : 'ventas') + ' antes de importar</h2>' +
+    (cambio ? '<div class="banda-cruce">' + ico('sync_problem') + '<div><b>Estás cargando ' + (compra ? 'COMPRAS desde la pantalla de Ventas' : 'VENTAS desde la pantalla de Compras') + '.</b><br>' +
+      'Van a quedar en ' + (compra ? 'Compras y Cuentas a pagar' : 'Ventas y Cuentas a cobrar') + '.</div></div>' : '') +
     '<p class="muted small" style="margin-bottom:10px">' + an.length + ' comprobantes en el archivo · ' + nuevos + ' nuevos. Los que ya importaste no se pueden volver a cargar; los marcados "¿Duplicado?" se parecen a uno cargado a mano y vienen destildados.</p>' +
     '<div class="filtros"><div class="campo"><label>Concepto para los tildados sin concepto</label>' + selConc('id="arca-conc-todos"', '') + '</div>' +
     '<div class="campo"><label for="arca-pago">Al importar, quedan</label><select id="arca-pago"><option value="">Pendientes de ' + (compra ? 'pago' : 'cobro') + '</option>' +
@@ -1274,7 +1315,8 @@ function revisarArca(circ, filas, an, cambio) {
     tabla([{ t: '' }, { t: 'Fecha' }, { t: 'Comprobante' }, { t: compra ? 'Proveedor' : 'Cliente' }, { t: 'Concepto' }, { t: 'Total', c: 'num' }, { t: 'Estado' }], filasHtml) +
     '<p class="muted small" style="margin-top:8px">Los ' + (compra ? 'proveedores' : 'clientes') + ' marcados "Se crea" se dan de alta con el nombre y el CUIT del archivo. "Pagados/Cobrados" registra el ' + (compra ? 'pago' : 'cobro') + ' de cada uno en su fecha (no aplica a notas de crédito).</p>' +
     '<div class="modal-pie"><button type="button" class="btn" data-act="cerrar">Cancelar</button><button type="button" class="btn btn-primary" id="arca-ok">Importar</button></div>', true);
-  const contar = () => { const n = document.querySelectorAll('.arca-tilde:checked').length; $('#arca-ok').textContent = 'Importar ' + n + ' comprobante' + (n === 1 ? '' : 's'); $('#arca-ok').disabled = !n; };
+  if (cambio) $('#arca-ok').className = 'btn btn-danger';
+  const contar = () => { const n = document.querySelectorAll('.arca-tilde:checked').length; $('#arca-ok').textContent = 'Importar ' + n + ' ' + palabraArca(circ, n); $('#arca-ok').disabled = !n; };
   document.querySelectorAll('.arca-tilde').forEach(t => t.addEventListener('change', contar));
   $('#arca-conc-todos').addEventListener('change', e => document.querySelectorAll('.arca-conc').forEach(s => { if (!s.value && e.target.value) s.value = e.target.value; }));
   contar();
@@ -1288,10 +1330,94 @@ function revisarArca(circ, filas, an, cambio) {
       const r = await api('arca.importar', { circuito: circ, pago_cuenta_id: $('#arca-pago').value,
         filas: sel.map(i => Object.assign({}, filas[i], { incluir: true, concepto_id: conc[i] })) });
       cerrarModal();
-      toast('Importados ' + r.importados + ' comprobantes' + (r.nuevos ? ' y ' + r.nuevos + ' ' + (compra ? 'proveedores' : 'clientes') + ' nuevos' : '') + '.' +
+      toast('Importadas ' + r.importados + ' ' + palabraArca(circ, r.importados) + (r.nuevos ? ' y ' + r.nuevos + ' ' + (compra ? 'proveedor' : 'cliente') + (r.nuevos === 1 ? ' nuevo' : (compra ? 'es' : 's') + ' nuevos') : '') + '.' +
+        (cambio ? ' Quedaron en ' + (compra ? 'Compras' : 'Ventas') + '.' : '') +
         (r.errores.length ? ' Con error: ' + r.errores.join(' · ') : ''), r.errores.length ? 'error' : 'ok');
-      await cargarMaestros(); recargar();
+      await cargarMaestros();
+      if (cambio) await ir(compra ? 'compras' : 'ventas'); else await recargar();
+      if (r.sin_identificar > 0 && r.aviso !== 'agrupar') avisoSinIdArca(circ, r.sin_identificar);
     } catch (err) { toast(err.message, 'error'); $('#arca-ok').disabled = false; }
+  };
+}
+
+/** Después de importar: hay comprobantes que ARCA trajo sin cliente/proveedor. */
+function avisoSinIdArca(circ, n) {
+  const compra = circ === 'COMPRA', quien = compra ? 'proveedor' : 'cliente', generico = compra ? 'Proveedor sin identificar' : 'Cliente sin identificar';
+  abrirModal('<div class="cruce">' + '<div class="cruce-ico info">' + ico('person_search') + '</div>' +
+    '<h2>' + n + ' ' + palabraArca(circ, n) + ' sin ' + quien + '</h2>' +
+    '<p>Tenés <b>' + n + ' ' + palabraArca(circ, n) + '</b> ingresada' + (n === 1 ? '' : 's') + ' de ' + (compra ? 'proveedores' : 'clientes') + ' sin identificar (ARCA las trae sin ' + (compra ? 'emisor' : 'destinatario') + '). ' +
+    '¿Querés asignarle' + (n === 1 ? '' : 's') + ' el ' + quien + ' ahora?</p></div>' +
+    '<div class="modal-pie col">' +
+      '<button type="button" class="btn btn-primary" id="sid-si">Sí, asignar ahora</button>' +
+      '<button type="button" class="btn" id="sid-luego">Avisarme después</button>' +
+      '<button type="button" class="btn" id="sid-no">No, dejarlas en "' + generico + '" y no volver a preguntar</button></div>');
+  $('#sid-si').onclick = () => asignarArcaPend(circ);
+  $('#sid-luego').onclick = () => { cerrarModal(); toast('Te vuelvo a avisar en la próxima importación.', 'ok'); };
+  $('#sid-no').onclick = async () => {
+    try { await api('arca.aviso', { circuito: circ, valor: 'agrupar' }); cerrarModal();
+      toast('Listo, quedan en "' + generico + '". Si cambiás de idea: "Importar de ARCA" → "Asignarlas ahora".', 'ok');
+    } catch (err) { toast(err.message, 'error'); }
+  };
+}
+
+/** Lista para asignar el cliente/proveedor real a lo que quedó sin identificar. Lo que se deja en blanco sigue igual. */
+async function asignarArcaPend(circ) {
+  const compra = circ === 'COMPRA', quien = compra ? 'proveedor' : 'cliente';
+  let r;
+  try { cargando(true); r = await api('arca.sinIdentificar', { circuito: circ }); } catch (err) { return toast(err.message, 'error'); } finally { cargando(false); }
+  if (!r.lista.length) { cerrarModal(); return toast('No hay ' + palabraArca(circ, 2) + ' sin identificar.', 'ok'); }
+  const genericos = ['cliente sin identificar', 'proveedor sin identificar', 'consumidor final'];
+  const ents = ((compra ? S.proveedores : S.clientes) || []).filter(e => !(genericos.indexOf(String(e.nombre).toLowerCase()) >= 0 && !String(e.cuit || '').replace(/\D/g, '').replace(/^0+$/, '')));
+  const porNombre = {}; ents.forEach(e => { porNombre[String(e.nombre).trim().toLowerCase()] = e; });
+  const filas = r.lista.map(c => ({ c: [
+    '<input type="checkbox" class="sid-tilde" data-id="' + c.id + '">',
+    '<span class="nw">' + fecha(c.fecha) + '</span>',
+    esc(c.nro_factura_real ? c.nro_factura_real.split(' · ')[0] : c.id),
+    plata(c.importe),
+    '<input type="text" class="sid-nom" data-id="' + c.id + '" list="sid-ents" placeholder="Escribí o elegí…" autocomplete="off"><span class="sid-chip" data-id="' + c.id + '"></span>',
+    '<input type="text" class="sid-cuit" data-id="' + c.id + '" placeholder="Solo si es nuevo" inputmode="numeric">'] }));
+  abrirModal('<h2>Asignar ' + quien + ' a ' + palabraArca(circ, 2) + ' sin identificar</h2>' +
+    '<p class="muted small" style="margin-bottom:10px">' + r.lista.length + ' ' + palabraArca(circ, r.lista.length) + ' importada' + (r.lista.length === 1 ? '' : 's') + ' de ARCA sin ' + quien + '. ' +
+      'Escribí el nombre: si ya existe lo elegís de la lista; si no, se da de alta (con el CUIT, si lo ponés). Las que dejes en blanco siguen sin identificar. ' +
+      'El ' + (compra ? 'pago' : 'cobro') + ' registrado al importar pasa con cada una.</p>' +
+    '<datalist id="sid-ents">' + ents.map(e => '<option value="' + esc(e.nombre) + '">').join('') + '</datalist>' +
+    '<div class="filtros"><div class="campo"><label for="sid-todos">' + (compra ? 'Proveedor' : 'Cliente') + ' para los tildados</label><input type="text" id="sid-todos" list="sid-ents" autocomplete="off"></div>' +
+      '<div class="campo" style="align-self:end"><button type="button" class="btn" id="sid-aplicar">Aplicar a los tildados</button></div></div>' +
+    tabla([{ t: '<input type="checkbox" id="sid-todos-tilde" title="Tildar todos">' }, { t: 'Fecha' }, { t: 'Comprobante' }, { t: 'Total', c: 'num' }, { t: compra ? 'Proveedor' : 'Cliente' }, { t: 'CUIT' }], filas) +
+    (r.aviso === 'agrupar' ? '<p class="muted small" style="margin-top:8px">Elegiste no recibir el aviso al importar. <button type="button" class="btn-link" id="sid-reactivar">Volver a avisarme</button></p>' : '') +
+    '<div class="modal-pie"><button type="button" class="btn" data-act="cerrar">Cerrar</button><button type="button" class="btn btn-primary" id="sid-ok" disabled>Guardar</button></div>', true);
+  const marcar = inp => {
+    const v = inp.value.trim(), e = porNombre[v.toLowerCase()], chip = document.querySelector('.sid-chip[data-id="' + inp.dataset.id + '"]');
+    chip.innerHTML = v ? (e ? '' : ' <span class="chip azul">Se crea</span>') : '';
+    document.querySelector('.sid-cuit[data-id="' + inp.dataset.id + '"]').disabled = !!e;
+    const n = Array.from(document.querySelectorAll('.sid-nom')).filter(x => x.value.trim()).length;
+    $('#sid-ok').disabled = !n; $('#sid-ok').textContent = n ? 'Guardar ' + n + ' ' + palabraArca(circ, n) : 'Guardar';
+  };
+  document.querySelectorAll('.sid-nom').forEach(i => i.addEventListener('input', () => marcar(i)));
+  $('#sid-todos-tilde').onchange = e => document.querySelectorAll('.sid-tilde').forEach(t => { t.checked = e.target.checked; });
+  $('#sid-aplicar').onclick = () => {
+    const v = $('#sid-todos').value.trim(), t = document.querySelectorAll('.sid-tilde:checked');
+    if (!v) return toast('Escribí el ' + quien + ' para los tildados.', 'error');
+    if (!t.length) return toast('Tildá las ' + palabraArca(circ, 2) + ' a las que querés asignarlo.', 'error');
+    t.forEach(x => { const i = document.querySelector('.sid-nom[data-id="' + x.dataset.id + '"]'); i.value = v; marcar(i); });
+  };
+  if ($('#sid-reactivar')) $('#sid-reactivar').onclick = async () => {
+    try { await api('arca.aviso', { circuito: circ, valor: '' }); $('#sid-reactivar').parentNode.remove(); toast('Te vuelvo a avisar al importar.', 'ok'); } catch (err) { toast(err.message, 'error'); }
+  };
+  $('#sid-ok').onclick = async () => {
+    const asig = Array.from(document.querySelectorAll('.sid-nom')).filter(i => i.value.trim()).map(i => {
+      const e = porNombre[i.value.trim().toLowerCase()];
+      return e ? { comprobante_id: i.dataset.id, entidad_id: e.id }
+        : { comprobante_id: i.dataset.id, nombre: i.value.trim(), cuit: document.querySelector('.sid-cuit[data-id="' + i.dataset.id + '"]').value.trim() };
+    });
+    try {
+      $('#sid-ok').disabled = true;
+      const x = await api('arca.asignar', { circuito: circ, asignaciones: asig });
+      cerrarModal();
+      toast('Asignadas ' + x.asignados + ' ' + palabraArca(circ, x.asignados) + (x.nuevos ? ' (' + x.nuevos + ' ' + quien + (x.nuevos === 1 ? '' : 'es') + ' nuevo' + (x.nuevos === 1 ? '' : 's') + ')' : '') + '.' +
+        (x.pendientes ? ' Quedan ' + x.pendientes + ' sin identificar.' : ''), 'ok');
+      await cargarMaestros(); await recargar();
+    } catch (err) { toast(err.message, 'error'); $('#sid-ok').disabled = false; }
   };
 }
 
