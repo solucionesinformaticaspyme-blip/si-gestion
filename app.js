@@ -422,8 +422,7 @@ async function cargarMaestros() {
   S.modo = r[0].modo || 'COMPLETO'; S.version = r[0].version || '';
   $('#empresa').textContent = (S.config.empresa || 'Si-Gestión') + (PERFILES.length > 1 ? ' ▾' : '');
   document.body.classList.toggle('modo-demo', S.modo === 'DEMO');
-  const tc = document.querySelector('meta[name=theme-color]');
-  if (tc) tc.setAttribute('content', S.modo === 'DEMO' ? '#F3F2FA' : '#FAF7F0');
+  aplicarTema(S.config.tema);
   const b = $('#banda-demo');
   if (b) b.classList.toggle('hidden', S.modo !== 'DEMO');
   S.licencia = r[0].licencia || null;
@@ -663,7 +662,7 @@ VISTAS.tesoreria = async function () {
   const f = S.fTes;
   const r = await Promise.all([api('tesoreria.saldos'), api('tesoreria.movimientos', Object.assign({ cuenta_id: f.cuenta_id, con_anulados: f.anulados }, rango(f.mes)))]);
   const saldos = r[0].filter(c => c.activo !== 'NO' || c.saldo !== 0), movs = r[1];
-  $('#acciones').innerHTML = boton('retNuevo', 'Retiro', 'savings') + boton('trfNueva', 'Transferencia', 'swap_horiz') + boton('movNuevo', 'Movimiento', 'add', '', 'btn-primary');
+  $('#acciones').innerHTML = (S.modo === 'COMPLETO' ? boton('retNuevo', 'Retiro', 'savings') : '') + boton('trfNueva', 'Transferencia', 'swap_horiz') + boton('movNuevo', 'Movimiento', 'add', '', 'btn-primary');
   $('#main').innerHTML = (saldos.length ? '<div class="kpi-grid">' + saldos.map(c => kpi(c.tipo === 'CAJA' ? 'point_of_sale' : c.tipo === 'BANCO' ? 'account_balance' : 'account_balance_wallet', esc(c.nombre), plata(c.saldo), c.saldo < 0 ? 'bad' : '')).join('') +
     kpi('functions', 'Total', plata(saldos.reduce((a, c) => a + c.saldo, 0)), 'ok') + '</div>' : '<div class="card"><p class="vacio">Todavía no hay cuentas de tesorería. Crealas en Configuración.</p></div>') +
     '<section class="card"><h2>Movimientos</h2><div class="filtros" style="margin-bottom:12px">' +
@@ -685,8 +684,8 @@ VISTAS.informes = async function () {
   const I = S.inf;
   S.infDatos = null;
   $('#acciones').innerHTML = boton('infExcel', 'Excel', 'table_view') + boton('infPdf', 'PDF', 'picture_as_pdf', '', 'btn-primary');
-  if (I.tipo === 'iva' && !esRI()) I.tipo = 'rentabilidad';
-  const seg = '<div class="seg">' + INFORMES.filter(t => t[0] !== 'iva' || esRI()).map(t => '<button class="' + (t[0] === I.tipo ? 'on' : '') + '" data-act="infTipo" data-v="' + t[0] + '">' + t[1] + '</button>').join('') + '</div>';
+  if ((I.tipo === 'iva' && !esRI()) || (I.tipo === 'retiros' && S.modo !== 'COMPLETO')) I.tipo = 'rentabilidad';
+  const seg = '<div class="seg">' + INFORMES.filter(t => (t[0] !== 'iva' || esRI()) && (t[0] !== 'retiros' || S.modo === 'COMPLETO')).map(t => '<button class="' + (t[0] === I.tipo ? 'on' : '') + '" data-act="infTipo" data-v="' + t[0] + '">' + t[1] + '</button>').join('') + '</div>';
   const todo = I.tipo === 'retiros' && I.todo;
   const filtros = I.tipo === 'saldos'
     ? '<div class="campo"><label for="fi-fecha">Saldos al</label><input id="fi-fecha" type="date" value="' + I.fecha + '" data-chg="infFiltro"></div>'
@@ -939,7 +938,7 @@ function xlsx(hojas) {
 function seccionesCfg() {
   const cfg = puede('config'), l = S.licencia;
   return [
-    { id: 'empresa', ico: 'storefront', t: 'Empresa', d: 'Nombre, mail de avisos, IVA y numeración', ver: cfg },
+    { id: 'empresa', ico: 'storefront', t: 'Empresa', d: 'Nombre, mail de avisos, IVA, numeración y colores', ver: cfg },
     { id: 'registro', ico: 'category', t: 'Conceptos y cuentas', d: 'Cómo clasificás ventas y gastos, y dónde está la plata', ver: cfg },
     { id: 'usuarios', ico: 'manage_accounts', t: 'Usuarios y seguridad', d: 'Tu cuenta, contraseñas, otro usuario y cierre automático', ver: true },
     { id: 'licencia', ico: 'verified', t: 'Licencia', d: l ? (LIC_TXT[l.estado] || ['', l.estado])[1] + (l.negocio ? ' · ' + l.negocio : '') : '', ver: S.modo === 'CLIENTE' && esPrincipal() },
@@ -976,7 +975,7 @@ VISTAS.config = async function (sec) {
         ayuda: 'Los comprobantes anteriores quedan como estaban. La rentabilidad se calcula sobre el neto (sin IVA ni percepciones).' }) + '</div>' +
       '<div class="modal-pie">' + boton('cfgGuardar', 'Guardar', 'save', '', 'btn-primary') + '</div></form></section>' +
       '<section class="card"><h2>Numeración</h2>' + tabla([{ t: 'Tipo' }, { t: 'Último número', c: 'num' }], S.numeradores.map(n => ({ c: [esc(n.tipo), n.ultimo] }))) +
-      '<p class="muted small" style="margin-top:10px">La asigna el sistema: correlativa, sin repetir ni saltear.</p></section></div>',
+      '<p class="muted small" style="margin-top:10px">La asigna el sistema: correlativa, sin repetir ni saltear.</p></section></div>' + temasHtml(),
     registro: () => '<div class="dos"><section class="card"><h2>Conceptos ' + boton('conNuevo', 'Nuevo', 'add', '', 'btn-sm') + '</h2>' +
       tabla([{ t: 'Concepto' }, { t: 'Tipo' }, { t: 'Rubro', c: 'hm' }, { t: '' }], S.conceptos.map(c => ({ c: [esc(c.nombre) + (c.activo === 'NO' ? ' <span class="chip">Inactivo</span>' : ''),
         tipoChip(c) + (c.app ? ' <span class="chip">' + esc(c.app) + '</span>' : ''), esc(c.rubro), icoBtn('conEditar', 'edit', 'Editar', ' data-id="' + c.id + '"')] }))) +
@@ -1731,7 +1730,7 @@ function formCancelacion(circ, entidadId) {
   let pend = [];
   abrirForm({ titulo: C.Verbo, campos: campos, textoOk: circ === 'VENTA' ? 'Continuar' : 'Emitir orden de pago', ok: async v => {
     v.imputaciones = pend.map(p => ({ comprobante_id: p.id, importe: Number($('#imp-' + p.id).value) || 0 })).filter(i => i.importe > 0);
-    if (circ === 'VENTA' && puede('tesoreria')) return cartelRetiro(v);
+    if (circ === 'VENTA' && puede('tesoreria') && S.modo === 'COMPLETO') return cartelRetiro(v);   // retiros: solo en tu versión
     const r = await api(C.nuevaCanc, v);
     toast(C.Canc + ' ' + r.id + ' emitido' + (r.a_cuenta > 0 ? '. Quedan ' + plata(r.a_cuenta) + ' a cuenta.' : '.'), 'ok');
   } });
@@ -2037,6 +2036,13 @@ const ACT = {
   licCopiar: () => { const i = $('#lic-cod-cli'); i.select(); navigator.clipboard ? navigator.clipboard.writeText(i.value).then(() => toast('Código copiado.', 'ok')) : (document.execCommand('copy'), toast('Código copiado.', 'ok')); },
   licConcGuardar: async () => { await api('config.guardar', { licencia_concepto_id: $('#lic-conc').value }); toast('Concepto de la licencia guardado.', 'ok'); recargar(); },
   cfgIr: d => ir('config', d.s || undefined),
+  temaElegir: async d => {
+    const antes = S.config.tema;
+    aplicarTema(d.t); S.config.tema = d.t;   // se ve al instante
+    document.querySelectorAll('.tema').forEach(b => b.classList.toggle('on', b.dataset.t === d.t));
+    try { await api('config.guardar', { tema: d.t }); toast('Listo: ' + TEMAS.find(x => x.id === d.t).n + '.', 'ok'); recargar(); }
+    catch (e) { aplicarTema(antes); S.config.tema = antes; toast(e.message, 'error'); recargar(); }
+  },
   ayudaAqui: () => ayudaAqui(),
   ayudaToda: d => { cerrarModal(); ir('ayuda', d.s); },
   ayIr: d => ayudaMostrar(d.s),
@@ -2152,7 +2158,7 @@ window.addEventListener('resize', () => { clearTimeout(tRes); tRes = setTimeout(
 
 // ------------------------------------------------------------ Mi cuenta, usuarios y cierre automático
 
-const PERMISOS_TXT = [['ventas', 'Registrar ventas y cobros'], ['compras', 'Registrar compras y pagos'], ['tesoreria', 'Movimientos de tesorería y retiros'],
+const PERMISOS_TXT = [['ventas', 'Registrar ventas y cobros'], ['compras', 'Registrar compras y pagos'], ['tesoreria', 'Movimientos de tesorería'],
   ['informes', 'Ver informes y saldos'], ['anular', 'Anular comprobantes'], ['config', 'Entrar a Configuración']];
 const MINUTOS = [[15, '15 minutos'], [30, '30 minutos'], [60, '1 hora'], [120, '2 horas'], [240, '4 horas'], [480, '8 horas'], [720, '12 horas'], [1440, '24 horas']];
 function textoMinutos(m) { const x = MINUTOS.find(o => o[0] === m); return x ? x[1] : m + ' minutos'; }
@@ -2365,6 +2371,36 @@ async function iniciarApp(yaCargado) {
   setTimeout(precargar, 500);        // actualiza en segundo plano todo lo guardado
 }
 
+// ------------------------------------------------------------ Skins (Configuración → Empresa → Apariencia)
+// Vale para toda la empresa: se guarda en su configuración y se ve igual en todos sus dispositivos.
+// muestra: [menú, color principal, detalle, fondo]. barra: color de la barra del navegador en el celular.
+const TEMAS = [
+  { id: 'sipymes', n: 'Sipymes', d: 'Verde azulado con detalles en naranja. El de siempre.', muestra: ['#FAF7F0', '#14737C', '#FF914D', '#F0ECE1'], barra: '#FAF7F0' },
+  { id: 'graphite', n: 'Graphite Mist', d: 'Grises oscuros, grises claros y blanco. Sobrio y prolijo.', muestra: ['#2B2F36', '#3A3F47', '#8D949E', '#E9EBEE'], barra: '#2B2F36' },
+  { id: 'blackbee', n: 'Black Bee', d: 'Gris oscuro y negro con amarillo. Bien marcado.', muestra: ['#232323', '#1C1C1C', '#F5C400', '#ECECEC'], barra: '#232323' },
+  { id: 'midnight-lemon', n: 'Midnight Lemon', d: 'Azul noche con amarillo limón.', muestra: ['#2B2E39', '#3A4256', '#F9CC67', '#E7E9EF'], barra: '#2B2E39' },
+  { id: 'arctic', n: 'Arctic Blue', d: 'Azul marino, celeste glaciar y gris piedra.', muestra: ['#112A45', '#112A45', '#25B8D9', '#E3E8ED'], barra: '#112A45' },
+  { id: 'volcanic-lime', n: 'Volcanic Lime', d: 'Gris volcánico con verde lima.', muestra: ['#3D3D3D', '#3D3D3D', '#C4E326', '#E2E3E6'], barra: '#3D3D3D' },
+  { id: 'phoenix', n: 'Phoenix Fire', d: 'Negro carbón, naranja fuego y arena.', muestra: ['#1C1410', '#B83A0E', '#FF6A1A', '#E9DDC9'], barra: '#1C1410' },
+  { id: 'crimson-ink', n: 'Crimson Ink', d: 'Tinta negra, rojo y papel crema.', muestra: ['#1A1A1A', '#B3191B', '#E3261E', '#EAE5DC'], barra: '#1A1A1A' },
+  { id: 'demo', n: 'Demo Violet', d: 'Violeta y amarillo: el de la demostración.', muestra: ['#F3F2FA', '#5B2BB5', '#F2B705', '#E9E7F5'], barra: '#F3F2FA', solo: 'DEMO' }
+];
+function temaEfectivo(t) { return TEMAS.some(x => x.id === t && (!x.solo || x.solo === S.modo)) ? t : (S.modo === 'DEMO' ? 'demo' : 'sipymes'); }
+function aplicarTema(t) {
+  const id = temaEfectivo(t), x = TEMAS.find(z => z.id === id);
+  document.body.dataset.tema = id;
+  const tc = document.querySelector('meta[name=theme-color]');
+  if (tc) tc.setAttribute('content', x.barra);
+}
+function temasHtml() {
+  const act = temaEfectivo(S.config.tema);
+  return '<section class="card"><h2>Apariencia</h2><div class="temas">' + TEMAS.filter(x => !x.solo || x.solo === S.modo).map(x =>
+    '<button type="button" class="tema' + (x.id === act ? ' on' : '') + '" data-act="temaElegir" data-t="' + x.id + '">' +
+    '<span class="tema-muestra">' + x.muestra.map(c => '<span style="background:' + c + '"></span>').join('') + '</span>' +
+    '<b>' + esc(x.n) + (x.id === act ? ' ' + ico('check_circle') : '') + '</b><small>' + esc(x.d) + '</small></button>').join('') + '</div>' +
+    '<p class="muted small" style="margin-top:10px">Cambia los colores para toda la empresa, en todos sus dispositivos. No toca los datos.</p></section>';
+}
+
 // ------------------------------------------------------------ Ayuda (bloque 6)
 // Manual por pantalla, preguntas frecuentes y glosario. m: solo en ese modo ('COMPLETO', 'CLIENTE', 'DEMO'); ri: solo si es responsable inscripto.
 const AYUDA = [
@@ -2419,6 +2455,7 @@ const AYUDA = [
     '<b>Conceptos</b>: clasifican lo que cargás. Los de ingreso se usan en ventas y los de gasto en compras; el rubro los agrupa en los informes.',
     '<b>Usuarios</b>: hasta 2. El principal tiene todos los permisos y le elige al segundo qué puede hacer.',
     '<b>Cierre automático</b>: cierra la sesión sola si no se usa la app. Conviene si la compu la usa más de una persona.',
+    '<b>Apariencia</b> (en Empresa): elegís los colores de la app entre varios estilos. Vale para toda la empresa y no toca los datos.',
     { m: 'CLIENTE', h: '<b>Licencia</b>: tu código de licencia y su estado. Se consulta sola una vez por día; solo viaja el código.' },
     { m: 'COMPLETO', h: '<b>Licencias y copias para clientes</b>, <b>Vínculos con otras apps</b> (MAESTRA y app de gastos) y <b>Copias de seguridad</b> están solo en tu versión.' }] }
 ];
