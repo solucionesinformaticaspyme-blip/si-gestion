@@ -309,3 +309,17 @@ body.modo-demo {
 .check.asis-item { padding: 6px 0; }
 .check.asis-ok input, .check.asis-item input { flex: 0 0 auto; }
 .setup-guia { display: block; text-align: center; margin-top: 14px; font-size: 14px; color: var(--primary-color); font-weight: 700; }
+
+/* Configuración en secciones */
+.cfg-menu { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.cfg-item { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; padding: 16px; border: 1px solid var(--border-light); border-radius: var(--radius-md);
+  background: var(--card-bg); box-shadow: var(--shadow-sm); cursor: pointer; font: inherit; color: inherit; transition: border-color .15s, box-shadow .15s, transform .15s; }
+.cfg-item:hover { border-color: var(--primary-color); box-shadow: 0 4px 14px rgba(0,0,0,.06); transform: translateY(-1px); }
+.cfg-item > span:last-child { color: var(--text-secondary); flex: 0 0 auto; }
+.cfg-ico { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: var(--primary-container); color: var(--primary-color); }
+.cfg-txt { flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cfg-txt b { font-size: 15px; }
+.cfg-txt span { font-size: 13px; color: var(--text-secondary); }
+.cfg-volver { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 12px; text-decoration: none; }
+@media (max-width: 600px) { .cfg-menu { grid-template-columns: 1fr; } }
+#sistema-cfg { display: flex; flex-direction: column; gap: 16px; }

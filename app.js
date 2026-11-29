@@ -106,7 +106,7 @@ const LECTURAS = new Set(['inicio', 'clientes.listar', 'abonos.listar', 'ventas.
   'cobrar.estadoCuenta', 'proveedores.listar', 'compras.listar', 'pagar.saldos', 'pagar.pendientes', 'pagar.pagos', 'pagar.estadoCuenta',
   'tesoreria.saldos', 'tesoreria.movimientos', 'tesoreria.paraRetirar', 'informes.rentabilidad', 'informes.conceptos', 'informes.saldos',
   'informes.retiros', 'informes.iva', 'config.leer', 'gastos.estado', 'respaldo.estado', 'maestra.estado', 'maestra.apps']);
-const SIN_CAMBIOS = new Set(['clave.estado', 'arca.analizar', 'arca.sinIdentificar', 'licencias.listar', 'licencia.estado', 'usuarios.yo', 'acceso.salir', 'acceso.estado', 'acceso.entrar', 'acceso.recuperar', 'acceso.restablecer', 'acceso.crearPrincipal', 'cobrar.estadoCuentaPdf', 'pagar.estadoCuentaPdf', 'informes.pdf', 'lote']);   // consultas que no se guardan
+const SIN_CAMBIOS = new Set(['clave.estado', 'arca.analizar', 'arca.sinIdentificar', 'licencias.listar', 'licencia.estado', 'sistema.estado', 'usuarios.yo', 'acceso.salir', 'acceso.estado', 'acceso.entrar', 'acceso.recuperar', 'acceso.restablecer', 'acceso.crearPrincipal', 'cobrar.estadoCuentaPdf', 'pagar.estadoCuentaPdf', 'informes.pdf', 'lote']);   // consultas que no se guardan
 const NO_PRECARGAR = new Set(['gastos.estado']);   // consulta la app de gastos: solo cuando se abre Configuración
 const LS_CACHE = 'sg_cache2', FRESCO_MS = 20000, MAX_GUARDADOS = 80;   // "2": descarta lo guardado por versiones anteriores de la app
 const CACHE = {}, EN_CURSO = {};
@@ -935,62 +935,97 @@ function xlsx(hojas) {
 
 // ---------- Configuración
 
-VISTAS.config = async function () {
+// Configuración: un menú de secciones (de lo general a lo particular) y cada sección en su propia pantalla.
+function seccionesCfg() {
+  const cfg = puede('config'), l = S.licencia;
+  return [
+    { id: 'empresa', ico: 'storefront', t: 'Empresa', d: 'Nombre, mail de avisos, IVA y numeración', ver: cfg },
+    { id: 'registro', ico: 'category', t: 'Conceptos y cuentas', d: 'Cómo clasificás ventas y gastos, y dónde está la plata', ver: cfg },
+    { id: 'usuarios', ico: 'manage_accounts', t: 'Usuarios y seguridad', d: 'Tu cuenta, contraseñas, otro usuario y cierre automático', ver: true },
+    { id: 'licencia', ico: 'verified', t: 'Licencia', d: l ? (LIC_TXT[l.estado] || ['', l.estado])[1] + (l.negocio ? ' · ' + l.negocio : '') : '', ver: S.modo === 'CLIENTE' && esPrincipal() },
+    { id: 'clientes-sg', ico: 'key', t: 'Licencias y copias para clientes', d: 'Códigos de licencia y planilla modelo para un negocio nuevo', ver: S.modo === 'COMPLETO' && cfg },
+    { id: 'vinculos', ico: 'hub', t: 'Vínculos con otras apps', d: 'Planilla MAESTRA y app de gastos', ver: S.modo === 'COMPLETO' && cfg },
+    { id: 'respaldo', ico: 'backup', t: 'Copias de seguridad', d: 'Copia semanal de tus datos en tu Drive', ver: S.modo !== 'DEMO' && cfg },
+    { id: 'demo', ico: 'restart_alt', t: 'Datos de demostración', d: 'Reiniciar los datos inventados', ver: S.modo === 'DEMO' && cfg },
+    // Versión y actualizaciones: queda lista pero apagada hasta activar la API de Apps Script (ver pendientes).
+    { id: 'sistema', ico: 'system_update', t: 'Versión y actualizaciones', d: 'Versión ' + (S.version || ''), ver: false },
+    { id: 'dispositivo', ico: 'devices', t: 'Este dispositivo', d: 'Versiones conectadas, mantenimiento y salir', ver: true }
+  ].filter(x => x.ver);
+}
+
+VISTAS.config = async function (sec) {
   await cargarMaestros();
+  const secs = seccionesCfg(), x = secs.find(z => z.id === sec);
+  if (!x) {   // menú
+    $('#main').innerHTML = '<div class="cfg-menu">' + secs.map(z => '<button type="button" class="cfg-item" data-act="cfgIr" data-s="' + z.id + '">' +
+      '<span class="cfg-ico">' + ico(z.ico) + '</span><span class="cfg-txt"><b>' + esc(z.t) + '</b><span>' + esc(z.d) + '</span></span>' + ico('chevron_right') + '</button>').join('') + '</div>' +
+      (S.version ? '<p class="muted small" style="margin-top:12px">Versión del sistema: ' + esc(S.version) + '.</p>' : '');
+    return;
+  }
+  $('#titulo').textContent = 'Configuración › ' + x.t;
+  const volver = '<button type="button" class="btn-link cfg-volver" data-act="cfgIr" data-s="">' + ico('arrow_back') + ' Configuración</button>';
   const g = S.config;
   const tipoChip = c => '<span class="chip ' + (c.tipo === 'GASTO' ? 'naranja' : 'azul') + '">' + (c.tipo === 'GASTO' ? 'Gasto' : 'Ingreso') + '</span>';
-  $('#main').innerHTML = (S.modo === 'CLIENTE' && esPrincipal() ? cardLicencia() : '') + cardsCuenta() + (puede('config') ? '<div class="dos">' +
-    '<section class="card"><h2>General</h2><form id="cfg" class="form">' +
-    campoHtml({ n: 'empresa', label: 'Nombre de la empresa', valor: g.empresa }) +
-    campoHtml({ n: 'dia_limite_default', label: 'Día límite de cobro general', tipo: 'number', step: 1, min: 1, max: 31, valor: g.dia_limite_default, ayuda: 'Se usa para los clientes que no tienen un día propio.' }) +
-    campoHtml({ n: 'email_avisos', label: 'Mail para avisos', tipo: 'email', valor: g.email_avisos, ayuda: 'Vacío: se usa el mail de la cuenta dueña del servidor.' }) +
-    campoHtml({ n: 'responsable_inscripto', label: 'Responsable inscripto en IVA (discrimina IVA en los comprobantes)', tipo: 'check', valor: g.responsable_inscripto === 'SI' }) +
-    '<div id="c-ri" class="' + (g.responsable_inscripto === 'SI' ? '' : 'hidden') + '">' + campoHtml({ n: 'ri_desde', label: 'Desde', tipo: 'date', valor: g.ri_desde || hoy().slice(0, 8) + '01',
-      ayuda: 'Los comprobantes anteriores quedan como estaban. La rentabilidad se calcula sobre el neto (sin IVA ni percepciones).' }) + '</div>' +
-    (S.modo === 'COMPLETO' ? campoHtml({ n: 'maestra_id', label: 'Planilla MAESTRA (ID)', valor: g.maestra_id, ayuda: 'El código largo que aparece en la dirección de la planilla, entre /d/ y /edit.' }) : '') +
-    '<div class="modal-pie">' + boton('cfgGuardar', 'Guardar', 'save', '', 'btn-primary') + '</div></form></section>' +
-    '<section class="card"><h2>Numeración</h2>' + tabla([{ t: 'Tipo' }, { t: 'Último número', c: 'num' }], S.numeradores.map(n => ({ c: [esc(n.tipo), n.ultimo] }))) +
-    '<p class="muted small" style="margin-top:10px">La asigna el sistema: correlativa, sin repetir ni saltear.</p></section></div>' +
-    '<div class="dos"><section class="card"><h2>Conceptos ' + boton('conNuevo', 'Nuevo', 'add', '', 'btn-sm') + '</h2>' +
-    tabla([{ t: 'Concepto' }, { t: 'Tipo' }, { t: 'Rubro', c: 'hm' }, { t: '' }], S.conceptos.map(c => ({ c: [esc(c.nombre) + (c.activo === 'NO' ? ' <span class="chip">Inactivo</span>' : ''),
-      tipoChip(c) + (c.app ? ' <span class="chip">' + esc(c.app) + '</span>' : ''), esc(c.rubro), icoBtn('conEditar', 'edit', 'Editar', ' data-id="' + c.id + '"')] }))) +
-    '<p class="muted small" style="margin-top:10px">Los de ingreso se usan en ventas; los de gasto, en compras. El rubro agrupa en los informes.</p></section>' +
-    '<section class="card"><h2>Cuentas de tesorería ' + boton('ctaNueva', 'Nueva', 'add', '', 'btn-sm') + '</h2>' +
-    tabla([{ t: 'Cuenta' }, { t: 'Tipo' }, { t: '' }], S.cuentas.map(c => ({ c: [esc(c.nombre) + (c.activo === 'NO' ? ' <span class="chip">Inactiva</span>' : ''), '<span class="chip">' + esc(c.tipo) + '</span>',
-      icoBtn('ctaEditar', 'edit', 'Editar', ' data-id="' + c.id + '"')] }))) + '</section></div>' +
-    (S.modo === 'DEMO' ? '<section class="card"><h2>Datos de demostración ' + boton('demoReiniciar', 'Reiniciar datos de demo', 'restart_alt', '', 'btn-sm') + '</h2>' +
-      '<p class="small">Esta es la versión de demostración: los datos son inventados y no tienen nada que ver con tu versión. Antes de mostrarla, reiniciala para que las fechas queden al día.</p></section>' : '') +
-    (S.modo === 'COMPLETO' ? '<section class="card"><h2>Licencias de tus clientes</h2><div id="licencias-cfg"><p class="muted small">Consultando…</p></div></section>' : '') +
-    (S.modo === 'COMPLETO' ? '<section class="card"><h2>Copia para un cliente ' + boton('plantillaPreparar', 'Preparar copia para un cliente', 'content_copy', '', 'btn-sm') + '</h2><div id="plantilla-cfg"><p class="muted small">Consultando…</p></div></section>' +
-      '<section class="card"><h2>Planilla MAESTRA ' + boton('maestraSync', 'Actualizar ahora', 'sync', '', 'btn-sm') + '</h2><div id="maestra-cfg"><p class="muted small">Consultando…</p></div></section>' : '') +
-    (S.modo !== 'DEMO' ? '<section class="card"><h2>Copia de seguridad ' + boton('respaldoHacer', 'Hacer una copia ahora', 'backup', '', 'btn-sm') + '</h2><div id="respaldo-cfg"><p class="muted small">Consultando…</p></div></section>' : '') +
-    (S.modo === 'COMPLETO' ? '<section class="card"><h2>App de gastos</h2><div id="gastos-cfg"><p class="muted small">Consultando tu app de gastos…</p></div></section>' : '') +
-'' : '') +
-    '<section class="card"><h2>Versiones en este dispositivo ' + boton('perfilAgregar', 'Conectar otra versión', 'add', '', 'btn-sm') + '</h2>' +
-    tabla([{ t: 'Versión' }, { t: '' }], PERFILES.map((p, i) => ({ c: [esc(p.nombre || 'Versión ' + (i + 1)) + (p.activo ? ' <span class="chip verde">En uso</span>' : ''),
-      p.activo ? '' : boton('perfilUsar', 'Usar', 'swap_horiz', ' data-i="' + i + '"', 'btn-sm')] }))) +
-    '<p class="muted small" style="margin-top:10px">Por ejemplo, tu versión y la demo. Cada una tiene su propia dirección y sus propios usuarios, y sus datos no se mezclan. También podés cambiar tocando el nombre arriba a la izquierda.' +
-    (S.version ? ' Versión del sistema: ' + esc(S.version) + '.' : '') + '</p></section>' +
-    '<section class="card"><h2>Mantenimiento</h2><div class="acciones">' + (puede('config') ? boton('reinstalar', 'Revisar instalación', 'build') : '') +
-    boton('desconectar', 'Desconectar este dispositivo', 'phonelink_erase') + '</div>' +
-    (puede('config') ? '<p class="muted small" style="margin-top:10px">"Revisar instalación" vuelve a crear las hojas que falten y reprograma la tarea diaria (abonos del día 1 y avisos). No borra datos.</p>' : '') + '</section>';
-  const ri = $('#f-responsable_inscripto');
-  if (ri) ri.addEventListener('change', () => $('#c-ri').classList.toggle('hidden', !ri.checked));
-  if (esPrincipal()) api('usuarios.listar', {}, { silencioso: true }).then(pintarUsuarios).catch(() => {});
-  if (!puede('config')) return;
-  if (S.modo === 'COMPLETO') {
-    api('maestra.apps', {}, { silencioso: true }).then(a => { S.apps = a; }).catch(() => {});
-    api('maestra.estado', {}, { silencioso: true }).then(pintarMaestra).catch(() => {});
-    api('plantilla.estado', {}, { silencioso: true }).then(pintarPlantilla).catch(() => {});
+  const cuerpo = {
+    empresa: () => '<div class="dos"><section class="card"><h2>Datos de la empresa</h2><form id="cfg" class="form">' +
+      campoHtml({ n: 'empresa', label: 'Nombre de la empresa', valor: g.empresa }) +
+      campoHtml({ n: 'dia_limite_default', label: 'Día límite de cobro general', tipo: 'number', step: 1, min: 1, max: 31, valor: g.dia_limite_default, ayuda: 'Se usa para los clientes que no tienen un día propio.' }) +
+      campoHtml({ n: 'email_avisos', label: 'Mail para avisos', tipo: 'email', valor: g.email_avisos, ayuda: 'Vacío: se usa el mail de la cuenta dueña del servidor.' }) +
+      campoHtml({ n: 'responsable_inscripto', label: 'Responsable inscripto en IVA (discrimina IVA en los comprobantes)', tipo: 'check', valor: g.responsable_inscripto === 'SI' }) +
+      '<div id="c-ri" class="' + (g.responsable_inscripto === 'SI' ? '' : 'hidden') + '">' + campoHtml({ n: 'ri_desde', label: 'Desde', tipo: 'date', valor: g.ri_desde || hoy().slice(0, 8) + '01',
+        ayuda: 'Los comprobantes anteriores quedan como estaban. La rentabilidad se calcula sobre el neto (sin IVA ni percepciones).' }) + '</div>' +
+      '<div class="modal-pie">' + boton('cfgGuardar', 'Guardar', 'save', '', 'btn-primary') + '</div></form></section>' +
+      '<section class="card"><h2>Numeración</h2>' + tabla([{ t: 'Tipo' }, { t: 'Último número', c: 'num' }], S.numeradores.map(n => ({ c: [esc(n.tipo), n.ultimo] }))) +
+      '<p class="muted small" style="margin-top:10px">La asigna el sistema: correlativa, sin repetir ni saltear.</p></section></div>',
+    registro: () => '<div class="dos"><section class="card"><h2>Conceptos ' + boton('conNuevo', 'Nuevo', 'add', '', 'btn-sm') + '</h2>' +
+      tabla([{ t: 'Concepto' }, { t: 'Tipo' }, { t: 'Rubro', c: 'hm' }, { t: '' }], S.conceptos.map(c => ({ c: [esc(c.nombre) + (c.activo === 'NO' ? ' <span class="chip">Inactivo</span>' : ''),
+        tipoChip(c) + (c.app ? ' <span class="chip">' + esc(c.app) + '</span>' : ''), esc(c.rubro), icoBtn('conEditar', 'edit', 'Editar', ' data-id="' + c.id + '"')] }))) +
+      '<p class="muted small" style="margin-top:10px">Los de ingreso se usan en ventas; los de gasto, en compras. El rubro agrupa en los informes.</p></section>' +
+      '<section class="card"><h2>Cuentas de tesorería ' + boton('ctaNueva', 'Nueva', 'add', '', 'btn-sm') + '</h2>' +
+      tabla([{ t: 'Cuenta' }, { t: 'Tipo' }, { t: '' }], S.cuentas.map(c => ({ c: [esc(c.nombre) + (c.activo === 'NO' ? ' <span class="chip">Inactiva</span>' : ''), '<span class="chip">' + esc(c.tipo) + '</span>',
+        icoBtn('ctaEditar', 'edit', 'Editar', ' data-id="' + c.id + '"')] }))) + '</section></div>',
+    usuarios: () => cardsCuenta(),
+    licencia: () => cardLicencia(),
+    'clientes-sg': () => '<section class="card"><h2>Licencias de tus clientes</h2><div id="licencias-cfg"><p class="muted small">Consultando…</p></div></section>' +
+      '<section class="card"><h2>Copia para un cliente ' + boton('plantillaPreparar', 'Preparar copia para un cliente', 'content_copy', '', 'btn-sm') + '</h2><div id="plantilla-cfg"><p class="muted small">Consultando…</p></div></section>',
+    vinculos: () => '<section class="card"><h2>Planilla MAESTRA ' + boton('maestraSync', 'Actualizar ahora', 'sync', '', 'btn-sm') + '</h2>' +
+      '<form id="cfg" class="form">' + campoHtml({ n: 'maestra_id', label: 'Planilla MAESTRA (ID)', valor: g.maestra_id, ayuda: 'El código largo que aparece en la dirección de la planilla, entre /d/ y /edit.' }) +
+      '<div class="acciones">' + boton('cfgGuardar', 'Guardar', 'save', '', 'btn-sm') + '</div></form>' +
+      '<div id="maestra-cfg" style="margin-top:10px"><p class="muted small">Consultando…</p></div></section>' +
+      '<section class="card"><h2>App de gastos</h2><div id="gastos-cfg"><p class="muted small">Consultando tu app de gastos…</p></div></section>',
+    respaldo: () => '<section class="card"><h2>Copia de seguridad ' + boton('respaldoHacer', 'Hacer una copia ahora', 'backup', '', 'btn-sm') + '</h2><div id="respaldo-cfg"><p class="muted small">Consultando…</p></div></section>',
+    demo: () => '<section class="card"><h2>Datos de demostración ' + boton('demoReiniciar', 'Reiniciar datos de demo', 'restart_alt', '', 'btn-sm') + '</h2>' +
+      '<p class="small">Esta es la versión de demostración: los datos son inventados y no tienen nada que ver con tu versión. Antes de mostrarla, reiniciala para que las fechas queden al día.</p></section>',
+    sistema: () => '<div id="sistema-cfg"><section class="card"><p class="muted small">Consultando…</p></section></div>',
+    dispositivo: () => '<section class="card"><h2>Versiones en este dispositivo ' + boton('perfilAgregar', 'Conectar otra versión', 'add', '', 'btn-sm') + '</h2>' +
+      tabla([{ t: 'Versión' }, { t: '' }], PERFILES.map((p, i) => ({ c: [esc(p.nombre || 'Versión ' + (i + 1)) + (p.activo ? ' <span class="chip verde">En uso</span>' : ''),
+        p.activo ? '' : boton('perfilUsar', 'Usar', 'swap_horiz', ' data-i="' + i + '"', 'btn-sm')] }))) +
+      '<p class="muted small" style="margin-top:10px">Por ejemplo, tu versión y la demo. Cada una tiene su propia dirección y sus propios usuarios, y sus datos no se mezclan. También podés cambiar tocando el nombre arriba a la izquierda.' +
+      (S.version ? ' Versión del sistema: ' + esc(S.version) + '.' : '') + '</p></section>' +
+      '<section class="card"><h2>Mantenimiento</h2><div class="acciones">' + (puede('config') ? boton('reinstalar', 'Revisar instalación', 'build') : '') +
+      boton('desconectar', 'Desconectar este dispositivo', 'phonelink_erase') + '</div>' +
+      (puede('config') ? '<p class="muted small" style="margin-top:10px">"Revisar instalación" vuelve a crear las hojas que falten y reprograma la tarea diaria (abonos del día 1 y avisos). No borra datos.</p>' : '') + '</section>'
+  };
+  $('#main').innerHTML = volver + cuerpo[x.id]();
+  // Lo que se consulta al servidor, solo para la sección abierta.
+  if (x.id === 'empresa') { const ri = $('#f-responsable_inscripto'); if (ri) ri.addEventListener('change', () => $('#c-ri').classList.toggle('hidden', !ri.checked)); }
+  if (x.id === 'usuarios' && esPrincipal()) api('usuarios.listar', {}, { silencioso: true }).then(pintarUsuarios).catch(() => {});
+  if (x.id === 'registro' && S.modo === 'COMPLETO') api('maestra.apps', {}, { silencioso: true }).then(a => { S.apps = a; }).catch(() => {});
+  if (x.id === 'clientes-sg') {
     api('licencias.listar', {}, { silencioso: true }).then(pintarLicencias).catch(() => {});
+    api('plantilla.estado', {}, { silencioso: true }).then(pintarPlantilla).catch(() => {});
   }
-  if (S.modo !== 'DEMO') api('respaldo.estado', {}, { silencioso: true }).then(r => {
+  if (x.id === 'vinculos') {
+    api('maestra.estado', {}, { silencioso: true }).then(pintarMaestra).catch(() => {});
+    api('gastos.estado', {}, { silencioso: true }).then(pintarGastos).catch(e => { const el = $('#gastos-cfg'); if (el) el.innerHTML = '<p class="neg small">' + esc(e.message) + '</p>'; });
+  }
+  if (x.id === 'sistema') api('sistema.estado', {}, { silencioso: true }).then(pintarSistema).catch(e => { const el = $('#sistema-cfg'); if (el) el.innerHTML = '<section class="card"><p class="neg small">' + esc(e.message) + '</p></section>'; });
+  if (x.id === 'respaldo') api('respaldo.estado', {}, { silencioso: true }).then(r => {
     const el = $('#respaldo-cfg'); if (!el) return;
     el.innerHTML = '<p class="small">' + (r.ultimo ? 'Última copia: <b>' + esc(fecha(r.ultimo.slice(0, 10)) + ' ' + r.ultimo.slice(11)) + '</b>' + (r.carpeta_url ? ' · <a href="' + esc(r.carpeta_url) + '" target="_blank" rel="noopener">Ver carpeta</a>' : '') : 'Todavía no se hizo ninguna copia.') + '</p>' +
       (r.error ? '<p class="neg small">' + esc(r.error) + '</p>' : '') +
       '<p class="muted small" style="margin-top:8px">Una vez por semana se copia la planilla de datos a la carpeta "Si-Gestión - Respaldos" de tu Drive. Se guardan las ' + r.guardar + ' copias más nuevas; las anteriores van a la papelera de Drive.</p>';
   }).catch(() => {});
-  if (S.modo === 'COMPLETO') api('gastos.estado', {}, { silencioso: true }).then(pintarGastos).catch(e => { const el = $('#gastos-cfg'); if (el) el.innerHTML = '<p class="neg small">' + esc(e.message) + '</p>'; });
 };
 
 // ------------------------------------------------------------ Licencia (bloque 4)
@@ -1004,7 +1039,7 @@ function pintarBandaLic() {
   const l = S.licencia, mostrar = l && (l.estado !== 'VIGENTE' || l.motivo === 'sin_conexion');
   b.classList.toggle('hidden', !mostrar);
   if (!mostrar) return;
-  const ir = ' <button type="button" class="btn-link" data-act="nav" data-v="config">Ver licencia</button>';
+  const ir = ' <button type="button" class="btn-link" data-act="cfgIr" data-s="licencia">Ver licencia</button>';
   let t;
   if (l.estado === 'VENCIDA') t = '<b>Solo lectura.</b> ' + (l.motivo === 'impago' ? 'La licencia está impaga.' : l.motivo === 'sin_conexion' ? 'Hace ' + l.sin_conexion + ' días que no se puede consultar la licencia.' : 'Falta un código de licencia válido.') +
     ' Podés ver y exportar todo, pero no cargar datos nuevos.';
@@ -1066,6 +1101,26 @@ function pintarLicCliente(c, r) {
       l.estado === 'GRACIA' ? 'En gracia: queda en solo lectura el ' + fecha(l.lectura_desde) + '.' : 'En solo lectura desde el ' + fecha(l.lectura_desde) + '.') +
       ' Última consulta de su copia: ' + (l.ultima_consulta ? esc(fecha(l.ultima_consulta.slice(0, 10)) + ' ' + l.ultima_consulta.slice(11, 16)) : 'nunca') + '.</p>';
   $('#lic-modo').onchange = e => $('#c-lic-baja').classList.toggle('hidden', e.target.value !== 'BAJA');
+}
+
+/** Configuración → Versión y actualizaciones. */
+function pintarSistema(r) {
+  const el = $('#sistema-cfg'); if (!el) return;
+  const fh = t => t ? esc(fecha(t.slice(0, 10)) + ' ' + t.slice(11)) : '';
+  let h = '<section class="card"><h2>Servidor ' + (r.hay_nueva ? boton('sisActualizar', 'Actualizar a la ' + r.disponible, 'system_update', '', 'btn-primary btn-sm') : '') + '</h2>' +
+    '<p class="small">Versión instalada: <b>' + esc(r.version) + '</b>' + (r.hay_nueva ? ' · <span class="chip ambar">Hay una nueva: ' + esc(r.disponible) + '</span>' : r.disponible ? ' · <span class="chip verde">Al día</span>' : '') + '</p>' +
+    (r.aviso ? '<p class="muted small">' + esc(r.aviso) + '</p>' : '') +
+    (r.ultima ? '<p class="muted small">Última actualización: ' + esc(r.ultima) + '</p>' : '') +
+    (r.error ? '<p class="neg small">Último error: ' + esc(r.error) + '</p>' : '') +
+    '<p class="muted small" style="margin-top:8px">' + (r.modo === 'CLIENTE' ? 'Se actualiza sola cada noche cuando Sipymes libera una versión nueva. Si querés, podés hacerlo ahora con el botón.' :
+      'Actualiza el servidor de esta versión con el paquete publicado en tu Drive, sin copiar ni pegar código. Primero la demo; cuando la probaste, tu versión.') + '</p></section>';
+  if (r.modo === 'COMPLETO') {
+    const puedeLiberar = r.disponible && !r.hay_nueva && r.liberada !== r.version;
+    h += '<section class="card"><h2>Clientes ' + (puedeLiberar ? boton('sisLiberar', 'Liberar la ' + r.version + ' a los clientes', 'rocket_launch', '', 'btn-sm') : '') + '</h2>' +
+      '<p class="small">Versión liberada: <b>' + esc(r.liberada || 'ninguna todavía') + '</b>' + (r.liberada_fecha ? ' (' + fh(r.liberada_fecha) + ')' : '') + '</p>' +
+      '<p class="muted small" style="margin-top:8px">Las copias de tus clientes bajan la versión liberada solas, esa misma noche. Se libera la que ya tenés instalada y probada en tu versión. Solo la reciben copias con un código de licencia válido.</p></section>';
+  }
+  el.innerHTML = h;
 }
 
 /** Tarjeta "Copia para un cliente" de Configuración. */
@@ -1945,6 +2000,16 @@ const ACT = {
     toast('Copia de seguridad hecha (' + r.ultimo + ').', 'ok');
     recargar();
   },
+  sisActualizar: async () => {
+    if (!confirm('¿Actualizar el servidor de esta versión? Tarda unos segundos y no toca tus datos.')) return;
+    const r = await api('sistema.actualizar', {}, { espera: 120000 });
+    toast(r.actualizado ? 'Servidor actualizado a la ' + r.version + '.' : r.motivo, 'ok');
+    S.forzar = true; recargar();
+  },
+  sisLiberar: async () => {
+    if (!confirm('¿Liberar esta versión a todos tus clientes? Sus copias se actualizan solas esta noche.')) return;
+    const r = await api('sistema.liberar'); toast('Versión ' + r.liberada + ' liberada a los clientes.', 'ok'); recargar();
+  },
   licGuardar: async () => {
     const v = { codigo: $('#lic-cod').value.trim() };
     if ($('#lic-url')) v.url = $('#lic-url').value.trim();
@@ -1971,11 +2036,14 @@ const ACT = {
   },
   licCopiar: () => { const i = $('#lic-cod-cli'); i.select(); navigator.clipboard ? navigator.clipboard.writeText(i.value).then(() => toast('Código copiado.', 'ok')) : (document.execCommand('copy'), toast('Código copiado.', 'ok')); },
   licConcGuardar: async () => { await api('config.guardar', { licencia_concepto_id: $('#lic-conc').value }); toast('Concepto de la licencia guardado.', 'ok'); recargar(); },
+  cfgIr: d => ir('config', d.s || undefined),
   cfgGuardar: async () => {
-    const v = { empresa: $('#f-empresa').value.trim(), dia_limite_default: $('#f-dia_limite_default').value.trim(), email_avisos: $('#f-email_avisos').value.trim() };
-    if ($('#f-maestra_id')) v.maestra_id = $('#f-maestra_id').value.trim();
-    v.responsable_inscripto = $('#f-responsable_inscripto').checked ? 'SI' : 'NO';
-    if (v.responsable_inscripto === 'SI') v.ri_desde = $('#f-ri_desde').value;
+    const v = {};   // solo los campos de la sección abierta
+    ['empresa', 'dia_limite_default', 'email_avisos', 'maestra_id'].forEach(k => { if ($('#f-' + k)) v[k] = $('#f-' + k).value.trim(); });
+    if ($('#f-responsable_inscripto')) {
+      v.responsable_inscripto = $('#f-responsable_inscripto').checked ? 'SI' : 'NO';
+      if (v.responsable_inscripto === 'SI') v.ri_desde = $('#f-ri_desde').value;
+    }
     if (!$('#cfg').reportValidity()) return;
     await api('config.guardar', v); toast('Configuración guardada.', 'ok'); recargar();
   },
