@@ -40,7 +40,7 @@ const NAV = [
   ['inicio', 'home', 'Inicio', 'Inicio'], ['clientes', 'groups', 'Clientes', 'Clientes'], ['ventas', 'receipt_long', 'Ventas', 'Ventas'],
   ['cobrar', 'request_quote', 'Cuentas a cobrar', 'A cobrar'], ['compras', 'shopping_cart', 'Compras', 'Compras'],
   ['pagar', 'outbox', 'Cuentas a pagar', 'A pagar'], ['tesoreria', 'account_balance', 'Tesorería', 'Tesorería'],
-  ['informes', 'bar_chart', 'Informes', 'Informes'], ['config', 'settings', 'Configuración', 'Config.']
+  ['informes', 'bar_chart', 'Informes', 'Informes'], ['config', 'settings', 'Configuración', 'Config.'], ['ayuda', 'help', 'Ayuda', 'Ayuda']
 ];
 const NAV_CEL = ['inicio', 'ventas', 'compras', 'tesoreria'];   // el resto va en "Más"
 
@@ -349,7 +349,7 @@ function selectHtml(id, opciones, valor, chg, vacio, extra) {
 const TITULOS = {
   inicio: 'Inicio', clientes: 'Clientes', cliente: 'Ficha del cliente', ventas: 'Ventas', cobrar: 'Cuentas a cobrar', cuenta: 'Cuenta corriente',
   compras: 'Compras', proveedor: 'Ficha del proveedor', pagar: 'Cuentas a pagar', pcuenta: 'Cuenta corriente', tesoreria: 'Tesorería',
-  informes: 'Informes', config: 'Configuración'
+  informes: 'Informes', config: 'Configuración', ayuda: 'Ayuda'
 };
 const PADRE = { cliente: 'clientes', cuenta: 'cobrar', proveedor: 'compras', pcuenta: 'pagar' };
 
@@ -2037,6 +2037,10 @@ const ACT = {
   licCopiar: () => { const i = $('#lic-cod-cli'); i.select(); navigator.clipboard ? navigator.clipboard.writeText(i.value).then(() => toast('Código copiado.', 'ok')) : (document.execCommand('copy'), toast('Código copiado.', 'ok')); },
   licConcGuardar: async () => { await api('config.guardar', { licencia_concepto_id: $('#lic-conc').value }); toast('Concepto de la licencia guardado.', 'ok'); recargar(); },
   cfgIr: d => ir('config', d.s || undefined),
+  ayudaAqui: () => ayudaAqui(),
+  ayudaToda: d => { cerrarModal(); ir('ayuda', d.s); },
+  ayIr: d => ayudaMostrar(d.s),
+  recorrido: () => recorrido(0),
   cfgGuardar: async () => {
     const v = {};   // solo los campos de la sección abierta
     ['empresa', 'dia_limite_default', 'email_avisos', 'maestra_id'].forEach(k => { if ($('#f-' + k)) v[k] = $('#f-' + k).value.trim(); });
@@ -2356,9 +2360,176 @@ async function iniciarApp(yaCargado) {
   }
   await ir('inicio');
   if (!yaCargado) refrescarUsuario();
-  if (S.modo === 'CLIENTE') revisarAsistente();
+  if (S.modo === 'CLIENTE') await revisarAsistente();
+  if (recorridoPendiente() && $('#modal').classList.contains('hidden')) recorrido(0);
   setTimeout(precargar, 500);        // actualiza en segundo plano todo lo guardado
 }
+
+// ------------------------------------------------------------ Ayuda (bloque 6)
+// Manual por pantalla, preguntas frecuentes y glosario. m: solo en ese modo ('COMPLETO', 'CLIENTE', 'DEMO'); ri: solo si es responsable inscripto.
+const AYUDA = [
+  { id: 'inicio', t: 'Inicio', ico: 'home', txt: [
+    'Es el resumen del día: cuánto hay en Tesorería (caja, banco y billeteras), cuánto te deben tus clientes, cuánto les debés a tus proveedores y el resultado del mes.',
+    'Abajo ves los vencimientos de los próximos 7 días y los avisos de clientes que pasaron su fecha límite sin pagar. Por cada comprobante vencido también te llega un mail, una sola vez.',
+    'Los saldos nunca se escriben a mano: el sistema los calcula siempre a partir de los comprobantes, cobros y pagos.'] },
+  { id: 'clientes', t: 'Clientes', ico: 'groups', txt: [
+    '<b>Nuevo cliente</b>: nombre, CUIT, condición frente al IVA, datos de contacto y el día límite de cobro. Si no le ponés día, se usa el general de Configuración → Empresa.',
+    'En la <b>ficha</b> de cada cliente ves sus datos, sus abonos y su cuenta corriente.',
+    '<b>Abonos</b> (lo que le cobrás todos los meses): con "Nuevo abono o aumento" ponés el importe y desde qué fecha rige. Un aumento es un abono nuevo con su fecha: el anterior queda en el historial. Para dejar de cobrarle, cargá un abono en 0.',
+    'El día 1 de cada mes el sistema genera solo las facturas internas de los abonos vigentes, sin duplicar.',
+    'Un cliente no se borra: si ya no trabajás con él, lo pasás a inactivo desde Editar.'] },
+  { id: 'ventas', t: 'Ventas', ico: 'receipt_long', txt: [
+    '<b>Nuevo comprobante</b>: factura interna, nota de débito o nota de crédito. El número lo pone el sistema: correlativo, sin repetir ni saltear.',
+    'Son comprobantes internos, <b>no tienen efecto fiscal</b>: no reemplazan la factura de ARCA. Si querés, anotás el número de la factura real en cada uno.',
+    { ri: true, h: 'Como sos responsable inscripto, cargás el neto de cada alícuota (21 %, 10,5 %, 27 %), lo no gravado o exento y otros tributos; el IVA y el total se calculan solos.' },
+    'Si el comprobante es en dólares, elegís la moneda y el tipo de cambio: se registra en pesos y queda guardado el importe original.',
+    '<b>Generar abonos</b> crea a mano las facturas de abono del mes, si no se generaron. Nunca duplica.',
+    '<b>Anular</b>: un comprobante mal cargado no se borra, se anula. Conserva su número y deja de sumar en los saldos.',
+    '<b>Importar de ARCA</b>: bajá de ARCA, en "Mis Comprobantes", el archivo de <b>emitidos</b> (Excel o CSV) y subilo acá. Ves cada comprobante marcado como nuevo, ya importado, posible duplicado o con error; elegís el concepto y si quedan pendientes o cobrados. Lo ya importado no se vuelve a cargar aunque subas el mismo archivo.',
+    'Si ARCA trae comprobantes sin cliente, quedan en "Cliente sin identificar" y se los asignás después desde Importar de ARCA → "Asignarlas ahora".'] },
+  { id: 'cobrar', t: 'Cuentas a cobrar', ico: 'request_quote', txt: [
+    'Muestra cuánto te debe cada cliente y qué comprobantes tiene pendientes.',
+    '<b>Cobrar</b> registra un recibo: elegís en qué cuenta entra la plata (caja, banco, billetera) y a qué comprobantes se aplica. Si el cliente pagó de más, lo que sobra queda <b>a cuenta</b>, y lo aplicás después con "Aplicar".',
+    'La <b>cuenta corriente</b> muestra todos los movimientos del cliente con su saldo, y el <b>estado de cuenta</b> la descarga en PDF para mandársela.',
+    'Si un cobro estuvo mal, anulás el recibo y lo cargás de nuevo: la plata sale de la cuenta y el comprobante vuelve a quedar pendiente.',
+    { m: 'COMPLETO', h: 'Al cobrar, podés anotar en el momento cuánto retirás para vos: el retiro pasa a tu app de gastos.' }] },
+  { id: 'compras', t: 'Compras', ico: 'shopping_cart', txt: [
+    'Acá cargás proveedores y comprobantes de compra o de gasto. Al cargar uno, el sistema te pregunta si ya está pagado: si sí, se registra el pago en el mismo paso; si no, queda pendiente.',
+    { ri: true, h: 'Como sos responsable inscripto, el IVA de las compras es crédito fiscal y no suma como costo; el costo es el neto más lo no gravado o exento.' },
+    '<b>Importar de ARCA</b>: igual que en ventas, pero con el archivo de comprobantes <b>recibidos</b>.',
+    'Si elegís un archivo que no corresponde (por ejemplo, ventas desde Compras), un cartel rojo te frena y te pide confirmarlo a propósito.'] },
+  { id: 'pagar', t: 'Cuentas a pagar', ico: 'outbox', txt: [
+    'Muestra cuánto le debés a cada proveedor y qué comprobantes tenés pendientes.',
+    '<b>Pagar</b> registra el pago: de qué cuenta sale la plata y a qué comprobantes se aplica. Funciona igual que los cobros, pero al revés.'] },
+  { id: 'tesoreria', t: 'Tesorería', ico: 'account_balance', txt: [
+    'Tus cuentas de dinero (caja, bancos y billeteras virtuales) con su saldo y sus movimientos.',
+    'Los cobros y pagos generan sus movimientos solos. Si uno está mal, se anula desde el recibo o el pago que lo generó.',
+    '<b>Movimiento</b>: un ingreso o egreso que no viene de una venta o compra (por ejemplo, un interés del banco).',
+    '<b>Transferencia</b>: pasar plata de una cuenta a otra (por ejemplo, depositar la caja en el banco).',
+    { m: 'COMPLETO', h: '<b>Retiro</b>: plata que sacás para vos. Pasa sola a tu app de gastos.' }] },
+  { id: 'informes', t: 'Informes', ico: 'bar_chart', txt: [
+    '<b>Rentabilidad por mes</b>: ingresos menos gastos de cada mes, con el margen.',
+    '<b>Ventas por concepto</b> y <b>Gastos por concepto</b>: en qué se va y de dónde viene la plata, agrupado por rubro.',
+    '<b>Saldos</b>: cuánto te debe cada cliente y cuánto debés a cada proveedor a una fecha.',
+    { m: 'COMPLETO', h: '<b>Cobrado vs. retirado</b>: por cliente, lo que cobraste y lo que ya retiraste.' },
+    { ri: true, h: '<b>Posición de IVA</b>: débito, crédito y saldo del mes. Es informativo: no reemplaza la declaración jurada.' },
+    'Todos se descargan en Excel o en PDF.'] },
+  { id: 'config', t: 'Configuración', ico: 'settings', txt: [
+    'Está ordenada en secciones, de lo general a lo particular: Empresa, Conceptos y cuentas, Usuarios y seguridad y, al final, Este dispositivo.',
+    '<b>Conceptos</b>: clasifican lo que cargás. Los de ingreso se usan en ventas y los de gasto en compras; el rubro los agrupa en los informes.',
+    '<b>Usuarios</b>: hasta 2. El principal tiene todos los permisos y le elige al segundo qué puede hacer.',
+    '<b>Cierre automático</b>: cierra la sesión sola si no se usa la app. Conviene si la compu la usa más de una persona.',
+    { m: 'CLIENTE', h: '<b>Licencia</b>: tu código de licencia y su estado. Se consulta sola una vez por día; solo viaja el código.' },
+    { m: 'COMPLETO', h: '<b>Licencias y copias para clientes</b>, <b>Vínculos con otras apps</b> (MAESTRA y app de gastos) y <b>Copias de seguridad</b> están solo en tu versión.' }] }
+];
+
+const PREGUNTAS = [
+  ['¿Por qué no puedo borrar un comprobante?', 'Para que la información sea confiable, nada se borra: se anula. El comprobante anulado conserva su número, así la numeración no tiene saltos, y deja de sumar en los saldos.'],
+  ['Me equivoqué al cargar un cobro o un pago. ¿Qué hago?', 'Anulá el recibo o el pago y cargalo de nuevo bien. La plata vuelve a la cuenta y los comprobantes quedan pendientes otra vez.'],
+  ['¿Esto factura en ARCA?', 'No. Si-Gestión lleva tus cuentas, pero la factura fiscal se hace en ARCA (por ejemplo, con "Comprobantes en línea"). Después podés traer esas facturas con "Importar de ARCA" para no cargarlas dos veces.'],
+  ['¿Dónde están mis datos?', 'En una planilla de Google en tu propio Drive. Son tuyos y nadie más los ve. Además, una vez por semana se hace una copia en la carpeta "Si-Gestión - Respaldos".'],
+  ['Me olvidé la contraseña.', 'En la pantalla de entrada tocá "Me olvidé la contraseña": le llega un código por mail al usuario principal. Si el que se la olvidó es el segundo usuario, el principal se la cambia desde Configuración → Usuarios y seguridad.'],
+  ['¿Lo puedo usar en el celular?', 'Sí. Abrí la app en el navegador del celular, agregala a la pantalla principal y entrá con tu mismo usuario. Lo que cargás en un lado aparece en el otro.'],
+  ['Un cliente me pagó de más o por adelantado.', 'Al registrar el cobro, lo que sobra queda a cuenta del cliente. Cuando tenga una factura nueva, en su cuenta corriente tocás "Aplicar" y se descuenta.'],
+  ['¿Cómo le aumento el abono a un cliente?', 'En su ficha, "Nuevo abono o aumento", con el importe nuevo y desde qué fecha rige. El abono anterior queda en el historial.'],
+  ['Importé de ARCA y quedaron ventas sin cliente.', 'ARCA trae en blanco los comprobantes sin destinatario. Andá a Ventas → Importar de ARCA → "Asignarlas ahora" y elegí el cliente de cada una.'],
+  ['Se cerró la sesión sola.', 'Está activado el cierre automático por inactividad. Lo podés cambiar o apagar en Configuración → Usuarios y seguridad.'],
+  ['Veo una banda amarilla o roja arriba.', 'Avisa sobre la licencia: amarilla, que hay algo para resolver antes de una fecha; roja, que el sistema está en solo lectura. En solo lectura podés ver y exportar todo, pero no cargar. Tocá "Ver licencia" para el detalle.', 'CLIENTE'],
+  ['No veo un cambio que acabo de hacer.', 'Recargá la página (en la compu, Ctrl+F5). Si sigue igual, cerrá la app y volvé a abrirla.']
+];
+
+const GLOSARIO = [
+  ['Factura interna', 'Comprobante de venta del sistema, sin efecto fiscal. Registra lo que te deben.'],
+  ['Nota de crédito', 'Resta a lo que te deben (o a lo que debés): una devolución, un descuento o una corrección.'],
+  ['Nota de débito', 'Suma a lo que te deben: un recargo, un interés o algo que faltó facturar.'],
+  ['Recibo', 'Comprobante de un cobro. El de una compra se llama pago.'],
+  ['Imputar o aplicar', 'Indicar a qué comprobantes corresponde un cobro, un pago o un crédito.'],
+  ['A cuenta', 'Plata cobrada o pagada que todavía no se aplicó a ningún comprobante.'],
+  ['Anular', 'Dejar sin efecto un comprobante. No se borra: conserva su número.'],
+  ['Abono', 'Importe fijo que un cliente paga todos los meses. Genera una factura interna el día 1.'],
+  ['Día límite', 'Día del mes hasta el que un cliente puede pagar antes de que aparezca el aviso.'],
+  ['Concepto', 'Para qué es una venta o un gasto (por ejemplo, "Alquiler"). Se agrupan en rubros.'],
+  ['Cuenta de tesorería', 'Donde está la plata: caja, banco o billetera virtual.'],
+  ['Neto gravado', 'Importe sin IVA sobre el que se calcula el impuesto.', true],
+  ['No gravado o exento', 'Parte de un comprobante que no lleva IVA.', true],
+  ['Otros tributos', 'Percepciones y retenciones de un comprobante, en un solo importe.', true],
+  ['Tipo de cambio', 'Cuántos pesos vale un dólar en un comprobante en moneda extranjera.'],
+  ['Rentabilidad', 'Ingresos menos gastos de un período. Si sos responsable inscripto, sin IVA.']
+];
+
+function ayudaVale(x) { return x && (typeof x === 'string' || ((!x.m || x.m === S.modo) && (!x.ri || esRI()))); }
+function ayudaSeccion(a) {
+  return '<section class="card ay-sec" id="ay-' + a.id + '"><h2>' + ico(a.ico) + ' ' + esc(a.t) + '</h2>' +
+    a.txt.filter(ayudaVale).map(x => '<p>' + (typeof x === 'string' ? x : x.h) + '</p>').join('') + '</section>';
+}
+
+VISTAS.ayuda = async function (sec) {
+  const secs = AYUDA;
+  $('#main').innerHTML =
+    '<div class="ay-buscar"><span class="material-symbols-rounded">search</span><input id="ay-q" type="search" placeholder="Buscar en la ayuda… (por ejemplo: anular, abono, ARCA)" autocomplete="off"></div>' +
+    '<div class="ay-indice">' + secs.map(a => '<button type="button" class="chip" data-act="ayIr" data-s="' + a.id + '">' + esc(a.t) + '</button>').join('') +
+      '<button type="button" class="chip" data-act="ayIr" data-s="preguntas">Preguntas frecuentes</button><button type="button" class="chip" data-act="ayIr" data-s="glosario">Glosario</button>' +
+      '<button type="button" class="chip azul" data-act="recorrido">' + ico('tour') + ' Recorrido de primeros pasos</button></div>' +
+    '<div id="ay-cont">' + secs.map(ayudaSeccion).join('') +
+    '<section class="card ay-sec" id="ay-preguntas"><h2>' + ico('quiz') + ' Preguntas frecuentes</h2>' +
+      PREGUNTAS.filter(p => !p[2] || p[2] === S.modo).map(p => '<details class="ay-faq"><summary>' + esc(p[0]) + '</summary><p>' + esc(p[1]) + '</p></details>').join('') + '</section>' +
+    '<section class="card ay-sec" id="ay-glosario"><h2>' + ico('menu_book') + ' Glosario</h2><dl class="ay-glos">' +
+      GLOSARIO.filter(g => !g[2] || esRI()).map(g => '<div><dt>' + esc(g[0]) + '</dt><dd>' + esc(g[1]) + '</dd></div>').join('') + '</dl></section></div>' +
+    '<p class="muted small" id="ay-nada" style="display:none">No encontré nada con esa palabra. Probá con otra o mirá las preguntas frecuentes.</p>';
+  $('#ay-q').addEventListener('input', e => {
+    const sin = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');   // sin mayúsculas ni tildes
+    let q = sin(e.target.value.trim()); if (q.length >= 5) q = q.slice(0, -1);   // "anular" encuentra también "anulá" y "anulás"
+    let alguno = false;
+    document.querySelectorAll('#ay-cont .ay-sec').forEach(s => {
+      const partes = s.querySelectorAll('p, details, dl > div');
+      let hay = !q || sin(s.querySelector('h2').textContent).indexOf(q) >= 0;
+      partes.forEach(p => { const ok = !q || sin(p.textContent).indexOf(q) >= 0; p.style.display = ok || hay ? '' : 'none'; if (ok && q) { hay = true; if (p.tagName === 'DETAILS') p.open = true; } });
+      if (q && !hay) partes.forEach(p => { p.style.display = 'none'; });
+      s.style.display = hay ? '' : 'none'; alguno = alguno || hay;
+    });
+    $('#ay-nada').style.display = alguno ? 'none' : '';
+  });
+  if (sec) ayudaMostrar(sec);
+};
+
+function ayudaMostrar(id) {
+  const el = $('#ay-' + id); if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  el.classList.add('ay-marca'); setTimeout(() => el.classList.remove('ay-marca'), 1600);
+}
+
+/** Botón "?" de arriba: la ayuda de la pantalla en la que estás. */
+function ayudaAqui() {
+  const v = PADRE[S.vista] || S.vista, a = AYUDA.find(x => x.id === v);
+  if (!a) return ir('ayuda');
+  abrirModal(ayudaSeccion(a).replace('class="card ay-sec"', 'class="ay-sec"') +
+    '<div class="modal-pie"><button type="button" class="btn" data-act="cerrar">Cerrar</button>' +
+    '<button type="button" class="btn btn-primary" data-act="ayudaToda" data-s="' + a.id + '">' + ico('help') + ' Ver toda la ayuda</button></div>');
+}
+
+// Recorrido de primeros pasos: la primera vez que se entra en cada dispositivo (y cuando se pide desde Ayuda).
+const RECORRIDO = [
+  ['waving_hand', 'Bienvenido a Si-Gestión', 'Te muestro en un minuto cómo se usa. Lo podés volver a ver cuando quieras desde Ayuda.'],
+  ['menu', 'El menú', 'A la izquierda (en el celular, abajo) están las pantallas: Clientes y Ventas para lo que te deben, Compras para lo que debés, Tesorería para tu plata e Informes para ver cómo te va.'],
+  ['receipt_long', 'Cargar una venta', 'En Ventas → "Nuevo comprobante". Si tus clientes pagan todos los meses lo mismo, cargales un abono en su ficha y las facturas se generan solas el día 1.'],
+  ['payments', 'Registrar un cobro', 'En Cuentas a cobrar → "Cobrar": elegís el cliente, en qué cuenta entra la plata y qué comprobantes paga. Los saldos se actualizan solos.'],
+  ['block', 'Nada se borra', 'Si algo quedó mal, se anula y se carga de nuevo. Así siempre podés ver qué pasó.'],
+  ['help', 'Si tenés dudas', 'Tocá el signo de pregunta de arriba: te muestra la ayuda de la pantalla en la que estás.']
+];
+function recorrido(paso) {
+  paso = paso || 0;
+  const r = RECORRIDO[paso], ult = paso === RECORRIDO.length - 1;
+  const fin = () => { try { localStorage.setItem('sg_recorrido', '1'); } catch (e) { /* sin almacenamiento */ } cerrarModal(); };
+  abrirModal('<div class="cruce"><div class="cruce-ico info">' + ico(r[0]) + '</div><h2>' + esc(r[1]) + '</h2><p>' + esc(r[2]) + '</p>' +
+    '<div class="rec-puntos">' + RECORRIDO.map((x, i) => '<span class="' + (i === paso ? 'on' : '') + '"></span>').join('') + '</div></div>' +
+    '<div class="modal-pie">' + (ult ? '' : '<button type="button" class="btn" id="rec-saltar">Saltear</button>') +
+    (paso ? '<button type="button" class="btn" id="rec-atras">Atrás</button>' : '') +
+    '<button type="button" class="btn btn-primary" id="rec-sig">' + (ult ? 'Empezar' : 'Siguiente') + '</button></div>');
+  if ($('#rec-saltar')) $('#rec-saltar').onclick = fin;
+  if ($('#rec-atras')) $('#rec-atras').onclick = () => recorrido(paso - 1);
+  $('#rec-sig').onclick = () => ult ? fin() : recorrido(paso + 1);
+}
+function recorridoPendiente() { try { return !localStorage.getItem('sg_recorrido'); } catch (e) { return false; } }
 
 // ------------------------------------------------------------ Alta de un negocio nuevo (bloque 5)
 /** En la copia de un negocio: asistente del primer ingreso, o los términos si cambiaron. */
@@ -2456,6 +2627,7 @@ function asistente(a) {
         cerrarModal();
         toast('¡Listo! Ya podés empezar a cargar.' + (r.error_licencia ? ' La licencia no se pudo consultar: ' + r.error_licencia : ''), r.error_licencia ? 'error' : 'ok');
         S.forzar = true; await cargarMaestros(); await ir('inicio');
+        if (recorridoPendiente()) recorrido(0);
       } catch (e) { toast(e.message, 'error'); $('#asis-sig').disabled = false; }
     };
   };
