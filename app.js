@@ -106,7 +106,7 @@ const LECTURAS = new Set(['inicio', 'clientes.listar', 'abonos.listar', 'ventas.
   'cobrar.estadoCuenta', 'proveedores.listar', 'compras.listar', 'pagar.saldos', 'pagar.pendientes', 'pagar.pagos', 'pagar.estadoCuenta',
   'tesoreria.saldos', 'tesoreria.movimientos', 'tesoreria.paraRetirar', 'informes.rentabilidad', 'informes.conceptos', 'informes.saldos',
   'informes.retiros', 'informes.iva', 'config.leer', 'gastos.estado', 'respaldo.estado', 'maestra.estado', 'maestra.apps']);
-const SIN_CAMBIOS = new Set(['clave.estado', 'arca.analizar', 'arca.sinIdentificar', 'licencias.listar', 'licencia.estado', 'sistema.estado', 'usuarios.yo', 'acceso.salir', 'acceso.estado', 'acceso.entrar', 'acceso.recuperar', 'acceso.restablecer', 'acceso.crearPrincipal', 'cobrar.estadoCuentaPdf', 'pagar.estadoCuentaPdf', 'informes.pdf', 'lote']);   // consultas que no se guardan
+const SIN_CAMBIOS = new Set(['clave.estado', 'arca.analizar', 'arca.sinIdentificar', 'licencias.listar', 'licencia.estado', 'sistema.estado', 'registro.listar', 'datos.exportar', 'usuarios.yo', 'acceso.salir', 'acceso.estado', 'acceso.entrar', 'acceso.recuperar', 'acceso.restablecer', 'acceso.crearPrincipal', 'cobrar.estadoCuentaPdf', 'pagar.estadoCuentaPdf', 'informes.pdf', 'lote']);   // consultas que no se guardan
 const NO_PRECARGAR = new Set(['gastos.estado']);   // consulta la app de gastos: solo cuando se abre Configuración
 const LS_CACHE = 'sg_cache2', FRESCO_MS = 20000, MAX_GUARDADOS = 80;   // "2": descarta lo guardado por versiones anteriores de la app
 const CACHE = {}, EN_CURSO = {};
@@ -372,7 +372,7 @@ function permisoBoton(act, c) {
   if (['maestraSync', 'respaldoHacer', 'gastosReintentar'].indexOf(act) >= 0) return ['config'];
   return null;
 }
-const LEER_EN_SOLO_LECTURA = ['infExcel', 'infPdf', 'cuenta', 'pdf', 'estado', 'respaldoHacer'];
+const LEER_EN_SOLO_LECTURA = ['infExcel', 'infPdf', 'cuenta', 'pdf', 'estado', 'respaldoHacer', 'datosExportar'];
 function soloLectura() { return !!(S.licencia && S.licencia.solo_lectura); }
 function filtrarPermisos(raiz) {
   if (!raiz || (esPrincipal() && !soloLectura())) return;
@@ -944,7 +944,8 @@ function seccionesCfg() {
     { id: 'licencia', ico: 'verified', t: 'Licencia', d: l ? (LIC_TXT[l.estado] || ['', l.estado])[1] + (l.negocio ? ' · ' + l.negocio : '') : '', ver: S.modo === 'CLIENTE' && esPrincipal() },
     { id: 'clientes-sg', ico: 'key', t: 'Licencias y copias para clientes', d: 'Códigos de licencia y planilla modelo para un negocio nuevo', ver: S.modo === 'COMPLETO' && cfg },
     { id: 'vinculos', ico: 'hub', t: 'Vínculos con otras apps', d: 'Planilla MAESTRA y app de gastos', ver: S.modo === 'COMPLETO' && cfg },
-    { id: 'respaldo', ico: 'backup', t: 'Copias de seguridad', d: 'Copia semanal de tus datos en tu Drive', ver: S.modo !== 'DEMO' && cfg },
+    { id: 'respaldo', ico: 'download', t: 'Tus datos y copias', d: 'Descargar todo en Excel y copia semanal en tu Drive', ver: esPrincipal() },
+    { id: 'cambios', ico: 'history', t: 'Registro de cambios', d: 'Quién cargó, anuló o cambió qué, y cuándo', ver: esPrincipal() },
     { id: 'demo', ico: 'restart_alt', t: 'Datos de demostración', d: 'Reiniciar los datos inventados', ver: S.modo === 'DEMO' && cfg },
     // Versión y actualizaciones: queda lista pero apagada hasta activar la API de Apps Script (ver pendientes).
     { id: 'sistema', ico: 'system_update', t: 'Versión y actualizaciones', d: 'Versión ' + (S.version || ''), ver: false },
@@ -992,7 +993,13 @@ VISTAS.config = async function (sec) {
       '<div class="acciones">' + boton('cfgGuardar', 'Guardar', 'save', '', 'btn-sm') + '</div></form>' +
       '<div id="maestra-cfg" style="margin-top:10px"><p class="muted small">Consultando…</p></div></section>' +
       '<section class="card"><h2>App de gastos</h2><div id="gastos-cfg"><p class="muted small">Consultando tu app de gastos…</p></div></section>',
-    respaldo: () => '<section class="card"><h2>Copia de seguridad ' + boton('respaldoHacer', 'Hacer una copia ahora', 'backup', '', 'btn-sm') + '</h2><div id="respaldo-cfg"><p class="muted small">Consultando…</p></div></section>',
+    respaldo: () => '<section class="card"><h2>Descargar todos tus datos ' + boton('datosExportar', 'Descargar en Excel', 'download', '', 'btn-primary btn-sm') + '</h2>' +
+      '<p class="small">Un archivo de Excel con toda la información: clientes, proveedores, comprobantes, cobros, pagos, tesorería, configuración y el registro de cambios. Es tuyo: lo podés guardar, abrir en otro programa o llevártelo cuando quieras.</p>' +
+      '<p class="muted small" style="margin-top:8px">Funciona siempre, incluso si el sistema está en solo lectura.</p></section>' +
+      (S.modo !== 'DEMO' ? '<section class="card"><h2>Copia de seguridad ' + boton('respaldoHacer', 'Hacer una copia ahora', 'backup', '', 'btn-sm') + '</h2><div id="respaldo-cfg"><p class="muted small">Consultando…</p></div></section>' : ''),
+    cambios: () => '<section class="card"><h2>Registro de cambios</h2><div class="filtros"><div class="campo"><label for="rg-q">Buscar</label><input id="rg-q" type="search" placeholder="Cliente, usuario, qué hizo…" autocomplete="off"></div>' +
+      '<div class="campo"><label for="rg-u">Usuario</label><select id="rg-u"><option value="">Todos</option></select></div></div><div id="registro-cfg"><p class="muted small">Consultando…</p></div>' +
+      '<p class="muted small" style="margin-top:10px">Queda anotado todo lo que se carga, anula o cambia, quién lo hizo y cuándo, también las entradas al sistema. Nunca se guardan contraseñas. El registro no se puede editar desde la app.</p></section>',
     demo: () => '<section class="card"><h2>Datos de demostración ' + boton('demoReiniciar', 'Reiniciar datos de demo', 'restart_alt', '', 'btn-sm') + '</h2>' +
       '<p class="small">Esta es la versión de demostración: los datos son inventados y no tienen nada que ver con tu versión. Antes de mostrarla, reiniciala para que las fechas queden al día.</p></section>',
     sistema: () => '<div id="sistema-cfg"><section class="card"><p class="muted small">Consultando…</p></section></div>',
@@ -1019,7 +1026,8 @@ VISTAS.config = async function (sec) {
     api('gastos.estado', {}, { silencioso: true }).then(pintarGastos).catch(e => { const el = $('#gastos-cfg'); if (el) el.innerHTML = '<p class="neg small">' + esc(e.message) + '</p>'; });
   }
   if (x.id === 'sistema') api('sistema.estado', {}, { silencioso: true }).then(pintarSistema).catch(e => { const el = $('#sistema-cfg'); if (el) el.innerHTML = '<section class="card"><p class="neg small">' + esc(e.message) + '</p></section>'; });
-  if (x.id === 'respaldo') api('respaldo.estado', {}, { silencioso: true }).then(r => {
+  if (x.id === 'cambios') api('registro.listar', { limite: 1000 }).then(pintarRegistro).catch(e => { const el = $('#registro-cfg'); if (el) el.innerHTML = '<p class="neg small">' + esc(e.message) + '</p>'; });
+  if (x.id === 'respaldo' && S.modo !== 'DEMO') api('respaldo.estado', {}, { silencioso: true }).then(r => {
     const el = $('#respaldo-cfg'); if (!el) return;
     el.innerHTML = '<p class="small">' + (r.ultimo ? 'Última copia: <b>' + esc(fecha(r.ultimo.slice(0, 10)) + ' ' + r.ultimo.slice(11)) + '</b>' + (r.carpeta_url ? ' · <a href="' + esc(r.carpeta_url) + '" target="_blank" rel="noopener">Ver carpeta</a>' : '') : 'Todavía no se hizo ninguna copia.') + '</p>' +
       (r.error ? '<p class="neg small">' + esc(r.error) + '</p>' : '') +
@@ -1100,6 +1108,23 @@ function pintarLicCliente(c, r) {
       l.estado === 'GRACIA' ? 'En gracia: queda en solo lectura el ' + fecha(l.lectura_desde) + '.' : 'En solo lectura desde el ' + fecha(l.lectura_desde) + '.') +
       ' Última consulta de su copia: ' + (l.ultima_consulta ? esc(fecha(l.ultima_consulta.slice(0, 10)) + ' ' + l.ultima_consulta.slice(11, 16)) : 'nunca') + '.</p>';
   $('#lic-modo').onchange = e => $('#c-lic-baja').classList.toggle('hidden', e.target.value !== 'BAJA');
+}
+
+/** Configuración → Registro de cambios. */
+function pintarRegistro(r) {
+  const el = $('#registro-cfg'); if (!el) return;
+  const us = Array.from(new Set(r.filas.map(f => f.usuario))).sort();
+  $('#rg-u').innerHTML = '<option value="">Todos</option>' + us.map(u => '<option>' + esc(u) + '</option>').join('');
+  const pintar = () => {
+    const q = $('#rg-q').value.trim().toLowerCase(), u = $('#rg-u').value;
+    const f = r.filas.filter(x => (!u || x.usuario === u) && (!q || (x.usuario + ' ' + x.accion + ' ' + x.detalle + ' ' + x.referencia).toLowerCase().indexOf(q) >= 0));
+    el.innerHTML = tabla([{ t: 'Fecha y hora' }, { t: 'Usuario', c: 'hm' }, { t: 'Qué hizo' }, { t: 'Detalle', c: 'hm' }],
+      f.slice(0, 300).map(x => ({ c: ['<span class="nw">' + esc(fecha(x.fecha.slice(0, 10)) + ' ' + x.fecha.slice(11, 16)) + '</span>', esc(x.usuario), esc(x.accion) + (x.referencia ? ' <span class="chip">' + esc(x.referencia) + '</span>' : ''),
+        '<span class="small">' + esc(x.detalle) + '</span>'] }))) +
+      '<p class="muted small" style="margin-top:8px">' + (f.length > 300 ? 'Se muestran los 300 más recientes de ' + f.length + '. ' : '') + r.total + ' movimientos registrados en total. El registro completo va en "Descargar todos tus datos".</p>';
+  };
+  $('#rg-q').addEventListener('input', pintar); $('#rg-u').addEventListener('change', pintar);
+  pintar();
 }
 
 /** Configuración → Versión y actualizaciones. */
@@ -2036,6 +2061,7 @@ const ACT = {
   licCopiar: () => { const i = $('#lic-cod-cli'); i.select(); navigator.clipboard ? navigator.clipboard.writeText(i.value).then(() => toast('Código copiado.', 'ok')) : (document.execCommand('copy'), toast('Código copiado.', 'ok')); },
   licConcGuardar: async () => { await api('config.guardar', { licencia_concepto_id: $('#lic-conc').value }); toast('Concepto de la licencia guardado.', 'ok'); recargar(); },
   cfgIr: d => ir('config', d.s || undefined),
+  datosExportar: async () => { await descargarPdf('datos.exportar', {}); toast('Listo: se descargó el Excel con todos tus datos.', 'ok'); },
   temaElegir: async d => {
     const antes = S.config.tema;
     aplicarTema(d.t); S.config.tema = d.t;   // se ve al instante
@@ -2456,6 +2482,7 @@ const AYUDA = [
     '<b>Usuarios</b>: hasta 2. El principal tiene todos los permisos y le elige al segundo qué puede hacer.',
     '<b>Cierre automático</b>: cierra la sesión sola si no se usa la app. Conviene si la compu la usa más de una persona.',
     '<b>Apariencia</b> (en Empresa): elegís los colores de la app entre varios estilos. Vale para toda la empresa y no toca los datos.',
+    '<b>Tus datos y copias</b>: descargás todo en Excel en un clic y ves la copia de seguridad semanal. <b>Registro de cambios</b>: quién cargó, anuló o cambió qué, y cuándo.',
     { m: 'CLIENTE', h: '<b>Licencia</b>: tu código de licencia y su estado. Se consulta sola una vez por día; solo viaja el código.' },
     { m: 'COMPLETO', h: '<b>Licencias y copias para clientes</b>, <b>Vínculos con otras apps</b> (MAESTRA y app de gastos) y <b>Copias de seguridad</b> están solo en tu versión.' }] }
 ];
@@ -2465,6 +2492,8 @@ const PREGUNTAS = [
   ['Me equivoqué al cargar un cobro o un pago. ¿Qué hago?', 'Anulá el recibo o el pago y cargalo de nuevo bien. La plata vuelve a la cuenta y los comprobantes quedan pendientes otra vez.'],
   ['¿Esto factura en ARCA?', 'No. Si-Gestión lleva tus cuentas, pero la factura fiscal se hace en ARCA (por ejemplo, con "Comprobantes en línea"). Después podés traer esas facturas con "Importar de ARCA" para no cargarlas dos veces.'],
   ['¿Dónde están mis datos?', 'En una planilla de Google en tu propio Drive. Son tuyos y nadie más los ve. Además, una vez por semana se hace una copia en la carpeta "Si-Gestión - Respaldos".'],
+  ['¿Me puedo llevar todos mis datos?', 'Sí, cuando quieras: Configuración → Tus datos y copias → "Descargar en Excel". Baja todo en un archivo, incluso si el sistema está en solo lectura.'],
+  ['¿Cómo sé quién cargó o anuló algo?', 'En Configuración → Registro de cambios queda anotado qué se hizo, quién y cuándo. Lo ve solo el usuario principal.'],
   ['Me olvidé la contraseña.', 'En la pantalla de entrada tocá "Me olvidé la contraseña": le llega un código por mail al usuario principal. Si el que se la olvidó es el segundo usuario, el principal se la cambia desde Configuración → Usuarios y seguridad.'],
   ['¿Lo puedo usar en el celular?', 'Sí. Abrí la app en el navegador del celular, agregala a la pantalla principal y entrá con tu mismo usuario. Lo que cargás en un lado aparece en el otro.'],
   ['Un cliente me pagó de más o por adelantado.', 'Al registrar el cobro, lo que sobra queda a cuenta del cliente. Cuando tenga una factura nueva, en su cuenta corriente tocás "Aplicar" y se descuenta.'],

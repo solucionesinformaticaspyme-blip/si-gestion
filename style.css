@@ -408,3 +408,7 @@ body[data-tema="crimson-ink"] {
 .tema-muestra span:first-child { flex: 1.6; }
 .tema b { font-size: 14px; display: flex; align-items: center; gap: 6px; }
 .tema small { font-size: 12px; color: var(--text-secondary); line-height: 1.35; }
+
+/* Bloque 7: aviso fijo */
+.pie-legal { margin: 28px 0 8px; text-align: center; font-size: 12px; color: var(--text-secondary); opacity: .85; }
+@media (max-width: 860px) { .pie-legal { margin-bottom: 84px; } }
