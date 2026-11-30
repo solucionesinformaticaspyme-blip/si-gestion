@@ -420,7 +420,7 @@ async function cargarMaestros() {
   S.config = r[0].config; S.conceptos = r[0].conceptos; S.cuentas = r[0].cuentas; S.numeradores = r[0].numeradores;
   S.clientes = r[1]; S.proveedores = r[2];
   S.modo = r[0].modo || 'COMPLETO'; S.version = r[0].version || '';
-  $('#empresa').textContent = (S.config.empresa || 'Si-Gestión') + (PERFILES.length > 1 ? ' ▾' : '');
+  pintarMarca();
   document.body.classList.toggle('modo-demo', S.modo === 'DEMO');
   aplicarTema(S.config.tema);
   const b = $('#banda-demo');
@@ -976,7 +976,7 @@ VISTAS.config = async function (sec) {
         ayuda: 'Los comprobantes anteriores quedan como estaban. La rentabilidad se calcula sobre el neto (sin IVA ni percepciones).' }) + '</div>' +
       '<div class="modal-pie">' + boton('cfgGuardar', 'Guardar', 'save', '', 'btn-primary') + '</div></form></section>' +
       '<section class="card"><h2>Numeración</h2>' + tabla([{ t: 'Tipo' }, { t: 'Último número', c: 'num' }], S.numeradores.map(n => ({ c: [esc(n.tipo), n.ultimo] }))) +
-      '<p class="muted small" style="margin-top:10px">La asigna el sistema: correlativa, sin repetir ni saltear.</p></section></div>' + temasHtml(),
+      '<p class="muted small" style="margin-top:10px">La asigna el sistema: correlativa, sin repetir ni saltear.</p></section></div>' + logoHtml() + temasHtml(),
     registro: () => '<div class="dos"><section class="card"><h2>Conceptos ' + boton('conNuevo', 'Nuevo', 'add', '', 'btn-sm') + '</h2>' +
       tabla([{ t: 'Concepto' }, { t: 'Tipo' }, { t: 'Rubro', c: 'hm' }, { t: '' }], S.conceptos.map(c => ({ c: [esc(c.nombre) + (c.activo === 'NO' ? ' <span class="chip">Inactivo</span>' : ''),
         tipoChip(c) + (c.app ? ' <span class="chip">' + esc(c.app) + '</span>' : ''), esc(c.rubro), icoBtn('conEditar', 'edit', 'Editar', ' data-id="' + c.id + '"')] }))) +
@@ -1014,7 +1014,14 @@ VISTAS.config = async function (sec) {
   };
   $('#main').innerHTML = volver + cuerpo[x.id]();
   // Lo que se consulta al servidor, solo para la sección abierta.
-  if (x.id === 'empresa') { const ri = $('#f-responsable_inscripto'); if (ri) ri.addEventListener('change', () => $('#c-ri').classList.toggle('hidden', !ri.checked)); }
+  if (x.id === 'empresa') {
+    const ri = $('#f-responsable_inscripto'); if (ri) ri.addEventListener('change', () => $('#c-ri').classList.toggle('hidden', !ri.checked));
+    $('#logo-archivo').addEventListener('change', async e => {
+      const f = e.target.files[0]; if (!f) return;
+      try { cargando(true); const url = await achicarLogo(f); await api('config.guardar', { logo: url }); S.config.logo = url; pintarMarca(); toast('Logo guardado.', 'ok'); S.forzar = true; recargar(); }
+      catch (err) { toast(err.message, 'error'); } finally { cargando(false); e.target.value = ''; }
+    });
+  }
   if (x.id === 'usuarios' && esPrincipal()) api('usuarios.listar', {}, { silencioso: true }).then(pintarUsuarios).catch(() => {});
   if (x.id === 'registro' && S.modo === 'COMPLETO') api('maestra.apps', {}, { silencioso: true }).then(a => { S.apps = a; }).catch(() => {});
   if (x.id === 'clientes-sg') {
@@ -1626,7 +1633,7 @@ function formComprobante(circ, entidadId) {
 
   function paso1() {
     abrirModal('<h2>Nuevo comprobante de ' + (compra ? 'compra' : 'venta') + '</h2><p class="muted small" style="margin-bottom:12px">' +
-      (compra ? 'Solo gastos de Sipymes. El número interno lo asigna el sistema.' : 'Comprobante interno, sin efecto fiscal. El número lo asigna el sistema.') + '</p>' +
+      (compra ? 'Solo gastos de ' + esc(S.config.empresa || 'la empresa') + '. El número interno lo asigna el sistema.' : 'Comprobante interno, sin efecto fiscal. El número lo asigna el sistema.') + '</p>' +
       '<form id="form" class="form">' + campos.map(c => c.n === 'detalle' ? grillaHtml() + campoHtml(c) : c.grilla ? '' : campoHtml(c)).join('') +
       '<div class="modal-pie"><button type="button" class="btn" data-act="cerrar">Cancelar</button><button type="submit" class="btn btn-primary">' + (compra ? 'Continuar' : 'Emitir') + '</button></div></form>');
     if (datos) campos.forEach(c => { if (datos[c.n] !== undefined && c.n !== 'aplica_a') $('#f-' + c.n).value = datos[c.n]; });
@@ -2061,6 +2068,7 @@ const ACT = {
   licCopiar: () => { const i = $('#lic-cod-cli'); i.select(); navigator.clipboard ? navigator.clipboard.writeText(i.value).then(() => toast('Código copiado.', 'ok')) : (document.execCommand('copy'), toast('Código copiado.', 'ok')); },
   licConcGuardar: async () => { await api('config.guardar', { licencia_concepto_id: $('#lic-conc').value }); toast('Concepto de la licencia guardado.', 'ok'); recargar(); },
   cfgIr: d => ir('config', d.s || undefined),
+  logoQuitar: async () => { if (!confirm('¿Quitar el logo?')) return; await api('config.guardar', { logo: '' }); S.config.logo = ''; pintarMarca(); toast('Logo quitado.', 'ok'); S.forzar = true; recargar(); },
   datosExportar: async () => { await descargarPdf('datos.exportar', {}); toast('Listo: se descargó el Excel con todos tus datos.', 'ok'); },
   temaElegir: async d => {
     const antes = S.config.tema;
@@ -2418,6 +2426,49 @@ function aplicarTema(t) {
   const tc = document.querySelector('meta[name=theme-color]');
   if (tc) tc.setAttribute('content', x.barra);
 }
+/** Arriba a la izquierda: con logo propio se ve el negocio; sin logo, Si-Gestión con el nombre del negocio debajo. */
+function logoValido(l) { return /^data:image\/(png|jpeg|webp|gif|svg\+xml);base64,[A-Za-z0-9+\/=]+$/.test(l || '') ? l : ''; }
+function pintarMarca() {
+  const logo = logoValido(S.config.logo), emp = S.config.empresa || 'Si-Gestión', mas = PERFILES.length > 1 ? ' ▾' : '';
+  $('#brand-img').src = logo || 'icons/icon-192.png';
+  $('#brand-img').classList.toggle('propio', !!logo);
+  $('#brand-nombre').textContent = logo ? emp : 'Si-Gestión';
+  $('#empresa').textContent = (logo ? 'con Si-Gestión' : emp) + mas;
+}
+
+/** Achica la imagen en el navegador (máx. 256 px) para que el logo pese poco y entre en la configuración. */
+function achicarLogo(file) {
+  return new Promise((res, rej) => {
+    if (!/^image\/(png|jpe?g|webp|gif|svg\+xml)$/.test(file.type)) return rej(new Error('Elegí una imagen PNG, JPG, WEBP o SVG.'));
+    const fr = new FileReader();
+    fr.onerror = () => rej(new Error('No se pudo leer la imagen.'));
+    fr.onload = () => {
+      const img = new Image();
+      img.onerror = () => rej(new Error('No se pudo leer la imagen.'));
+      img.onload = () => {
+        const lado = 256, k = Math.min(1, lado / Math.max(img.width, img.height));
+        const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        let url = c.toDataURL('image/png');
+        if (url.length > 45000) url = c.toDataURL('image/jpeg', 0.85);
+        if (url.length > 45000) url = c.toDataURL('image/jpeg', 0.6);
+        if (url.length > 45000) return rej(new Error('La imagen es muy pesada aun achicada. Probá con otra más simple.'));
+        res(url);
+      };
+      img.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+
+function logoHtml() {
+  const l = logoValido(S.config.logo);
+  return '<section class="card"><h2>Logo</h2><div class="logo-fila"><div class="logo-prev">' + (l ? '<img src="' + esc(l) + '" alt="Logo">' : '<span class="muted small">Sin logo</span>') + '</div>' +
+    '<div><p class="small">Aparece arriba a la izquierda y en los PDF (estados de cuenta e informes). Se achica solo; conviene que sea cuadrado o apaisado y con fondo blanco o transparente.</p>' +
+    '<div class="acciones" style="margin-top:10px"><label class="btn btn-sm">' + ico('upload') + ' ' + (l ? 'Cambiar logo' : 'Subir logo') + '<input type="file" id="logo-archivo" accept="image/*" hidden></label>' +
+    (l ? boton('logoQuitar', 'Quitar', 'delete', '', 'btn-sm') : '') + '</div></div></div></section>';
+}
+
 function temasHtml() {
   const act = temaEfectivo(S.config.tema);
   return '<section class="card"><h2>Apariencia</h2><div class="temas">' + TEMAS.filter(x => !x.solo || x.solo === S.modo).map(x =>

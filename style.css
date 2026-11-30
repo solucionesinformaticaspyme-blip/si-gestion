@@ -412,3 +412,10 @@ body[data-tema="crimson-ink"] {
 /* Bloque 7: aviso fijo */
 .pie-legal { margin: 28px 0 8px; text-align: center; font-size: 12px; color: var(--text-secondary); opacity: .85; }
 @media (max-width: 860px) { .pie-legal { margin-bottom: 84px; } }
+
+/* Bloque 8: logo propio */
+.brand img.propio { object-fit: contain; background: #fff; padding: 3px; }
+.logo-fila { display: flex; gap: 16px; align-items: flex-start; }
+.logo-prev { flex: 0 0 auto; width: 96px; height: 96px; border: 1px dashed var(--border-color); border-radius: var(--radius-sm); display: flex; align-items: center; justify-content: center; background: #fff; overflow: hidden; }
+.logo-prev img { max-width: 100%; max-height: 100%; object-fit: contain; }
+label.btn { cursor: pointer; }
