@@ -106,7 +106,7 @@ const LECTURAS = new Set(['inicio', 'clientes.listar', 'abonos.listar', 'ventas.
   'cobrar.estadoCuenta', 'proveedores.listar', 'compras.listar', 'pagar.saldos', 'pagar.pendientes', 'pagar.pagos', 'pagar.estadoCuenta',
   'tesoreria.saldos', 'tesoreria.movimientos', 'tesoreria.paraRetirar', 'informes.rentabilidad', 'informes.conceptos', 'informes.saldos',
   'informes.retiros', 'informes.iva', 'config.leer', 'gastos.estado', 'respaldo.estado', 'maestra.estado', 'maestra.apps']);
-const SIN_CAMBIOS = new Set(['clave.estado', 'arca.analizar', 'arca.sinIdentificar', 'licencias.listar', 'licencia.estado', 'sistema.estado', 'registro.listar', 'datos.exportar', 'usuarios.yo', 'acceso.salir', 'acceso.estado', 'acceso.entrar', 'acceso.recuperar', 'acceso.restablecer', 'acceso.crearPrincipal', 'cobrar.estadoCuentaPdf', 'pagar.estadoCuentaPdf', 'informes.pdf', 'lote']);   // consultas que no se guardan
+const SIN_CAMBIOS = new Set(['clave.estado', 'recordatorio.prueba', 'arca.analizar', 'arca.sinIdentificar', 'licencias.listar', 'licencia.estado', 'sistema.estado', 'registro.listar', 'datos.exportar', 'usuarios.yo', 'acceso.salir', 'acceso.estado', 'acceso.entrar', 'acceso.recuperar', 'acceso.restablecer', 'acceso.crearPrincipal', 'cobrar.estadoCuentaPdf', 'pagar.estadoCuentaPdf', 'informes.pdf', 'lote']);   // consultas que no se guardan
 const NO_PRECARGAR = new Set(['gastos.estado']);   // consulta la app de gastos: solo cuando se abre Configuración
 const LS_CACHE = 'sg_cache2', FRESCO_MS = 20000, MAX_GUARDADOS = 80;   // "2": descarta lo guardado por versiones anteriores de la app
 const CACHE = {}, EN_CURSO = {};
@@ -363,7 +363,9 @@ function navVisible(v) { return !NAV_PERMISO[v] || NAV_PERMISO[v].some(puede); }
 function permisoBoton(act, c) {
   const porCirc = c === 'COMPRA' ? 'compras' : 'ventas';
   if (/Anular$/.test(act)) return ['anular'];
-  if (['compNuevo', 'cancNueva', 'entNuevo', 'entEditar', 'credAplicar', 'compNro'].indexOf(act) >= 0) return [porCirc];
+  if (['compNuevo', 'cancNueva', 'entNuevo', 'entEditar', 'credAplicar', 'compNro', 'recordar'].indexOf(act) >= 0) return [porCirc];
+  if (['cliImportar', 'rapido'].indexOf(act) >= 0) return ['ventas'];
+  if (act === 'recPrueba') return ['config'];
   if (['aboNuevo', 'venAbonos'].indexOf(act) >= 0) return ['ventas'];
   if (act === 'arcaImportar') return [porCirc];
   if (['movNuevo', 'trfNueva', 'retNuevo'].indexOf(act) >= 0) return ['tesoreria'];
@@ -427,6 +429,7 @@ async function cargarMaestros() {
   if (b) b.classList.toggle('hidden', S.modo !== 'DEMO');
   S.licencia = r[0].licencia || null;
   pintarBandaLic();
+  pintarRapido();
   const a = PERFILES.find(p => p.activo);
   if (a && a.url === S.url && S.config.empresa && a.nombre !== S.config.empresa) { a.nombre = S.config.empresa; guardarPerfiles(PERFILES); }
 }
@@ -473,7 +476,7 @@ VISTAS.inicio = async function () {
     kpi('payments', 'Cobrado en el mes', plata(d.cobrado_mes)) +
     kpi('outbox', 'Pagado en el mes', plata(d.pagado_mes)) +
     (d.sin_retirar === undefined || (d.modo && d.modo !== 'COMPLETO') ? '' : kpi('savings', 'Sin retirar (acumulado)', plata(d.sin_retirar))) +
-    '</div>') + '<div class="dos">' +
+    '</div>') + (d.graficos ? graficosInicioHtml(d.graficos) : '') + '<div class="dos">' +
     '<section class="card"><h2>Clientes sin cobro pasada la fecha límite <span class="chip ' + (d.avisos.length ? 'rojo' : 'verde') + '">' + d.avisos.length + '</span></h2>' +
     (d.avisos.length ? tabla([{ t: 'Cliente' }, { t: 'Venció', c: 'hm' }, { t: 'Días', c: 'num' }, { t: 'Pendiente', c: 'num' }, { t: '' }],
       d.avisos.map(a => ({ c: ['<button class="link" data-act="cuenta" data-c="VENTA" data-id="' + a.entidad_id + '">' + esc(a.entidad) + '</button><br><span class="muted small">' + esc(a.id) + '</span>',
@@ -498,7 +501,183 @@ VISTAS.inicio = async function () {
     '<section class="card"><h2>Saldos de tesorería</h2>' +
     (d.cuentas.length ? d.cuentas.map(c => '<div class="fila"><span>' + esc(c.nombre) + ' <span class="chip">' + esc(c.tipo) + '</span></span><b class="num ' + (c.saldo < 0 ? 'neg' : '') + '">' + plata(c.saldo) + '</b></div>').join('')
       : '<p class="vacio">Todavía no hay cuentas. Crealas en Configuración.</p>') + '</section>';
+  S.iniGraf = d.graficos || null;
+  dibujarInicio();
 };
+
+// ---------- Bloque 9: gráficos de Inicio
+// Tres vistas, nada más: ventas y gastos de 6 meses (columnas, un eje), lo que hay a cobrar según cuánto hace que venció
+// y de qué conceptos vienen las ventas. Mismos colores que el informe de rentabilidad; detalle al pasar el mouse o tocar.
+const ANTIG = [['al_dia', 'Al día (sin vencer)', '#0ca30c'], ['d30', 'Vencido hasta 30 días', '#fab219'], ['d60', 'Vencido 31 a 60 días', '#ec835a'], ['mas', 'Vencido hace más de 60 días', '#d03b3b']];
+
+function barrasH(filas, color) {   // filas: [nombre, importe, color?]
+  const max = Math.max(...filas.map(f => f[1]), 0) || 1;
+  return '<div class="hbar">' + filas.map(f => '<div class="hbar-fila"><span class="hbar-n">' + esc(f[0]) + '</span><span class="hbar-v">' + plata(f[1]) + '</span>' +
+    '<span class="hbar-pista"><i style="width:' + (f[1] > 0 ? Math.max(1.5, f[1] / max * 100) : 0) + '%;background:' + (f[2] || color) + '"></i></span></div>').join('') + '</div>';
+}
+
+function graficosInicioHtml(g) {
+  const hayMov = g.meses.some(m => m.ventas || m.gastos);
+  const ant = ANTIG.map(a => [a[1], g.antiguedad[a[0]] || 0, a[2]]), totAnt = ant.reduce((t, a) => t + a[1], 0);
+  return '<section class="card"><h2>Ventas y gastos de los últimos 6 meses</h2>' +
+    (hayMov ? '<div id="graf-ini" class="grafico ini"></div><p class="muted small">Tocá o pasá el mouse por un mes para ver el detalle. Abajo de cada mes, el resultado.</p>'
+      : '<p class="vacio">Todavía no hay ventas ni gastos para graficar.</p>') + '</section>' +
+    '<div class="dos"><section class="card"><h2>A cobrar según vencimiento</h2>' +
+    (totAnt ? barrasH(ant) + '<p class="muted small" style="margin-top:8px">Comprobantes con saldo pendiente: ' + plata(totAnt) + '.</p>' : '<p class="vacio">No hay nada pendiente de cobro.</p>') + '</section>' +
+    '<section class="card"><h2>Ventas por concepto (6 meses)</h2>' +
+    (g.conceptos.length ? barrasH(g.conceptos.map(c => [c.nombre, c.importe]), COLOR_ING) : '<p class="vacio">Sin ventas en estos meses.</p>') + '</section></div>';
+}
+
+function dibujarInicio() {
+  const el = $('#graf-ini'), g = S.iniGraf;
+  if (!el || !g) return;
+  const W = Math.max(300, el.clientWidth), H = 250, m = { t: 12, r: 8, b: 46, l: 64 };
+  const pw = W - m.l - m.r, ph = H - m.t - m.b, n = g.meses.length;
+  let max = Math.max(0, ...g.meses.flatMap(f => [f.ventas, f.gastos])), min = Math.min(0, ...g.meses.flatMap(f => [f.ventas, f.gastos]));
+  if (max === min) max = 1;
+  const paso = pasoLindo((max - min) / 4);
+  max = Math.ceil(max / paso) * paso; min = Math.floor(min / paso) * paso;
+  const y = v => m.t + ph * (max - v) / (max - min);
+  const banda = pw / n, bw = Math.max(4, Math.min(26, (banda * 0.6 - 2) / 2));
+  const comp = new Intl.NumberFormat('es-AR', { notation: 'compact', maximumFractionDigits: 1 });
+  let svg = '<svg width="' + W + '" height="' + H + '" role="img" aria-label="Ventas y gastos de los últimos 6 meses">';
+  for (let v = min; v <= max + paso / 2; v += paso) {
+    svg += '<line x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="' + (Math.abs(v) < paso / 1e6 ? '#C9C2B4' : '#EEE9E0') + '" stroke-width="1"/>' +
+      '<text x="' + (m.l - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end" class="eje">$ ' + comp.format(v) + '</text>';
+  }
+  g.meses.forEach((f, i) => {
+    const cx = m.l + banda * i + banda / 2;
+    if (f.ventas) svg += '<path d="' + barra(cx - 1 - bw, y(0), y(f.ventas), bw, 4) + '" fill="' + COLOR_ING + '"/>';
+    if (f.gastos) svg += '<path d="' + barra(cx + 1, y(0), y(f.gastos), bw, 4) + '" fill="' + COLOR_GAS + '"/>';
+    svg += '<text x="' + cx + '" y="' + (H - 26) + '" text-anchor="middle" class="eje">' + nomMes(f.mes) + '</text>' +
+      '<text x="' + cx + '" y="' + (H - 8) + '" text-anchor="middle" class="eje res' + (f.resultado < 0 ? ' neg' : '') + '">' + (f.resultado > 0 ? '+' : '') + '$ ' + comp.format(f.resultado) + '</text>' +
+      '<rect class="hit" x="' + (m.l + banda * i) + '" y="' + m.t + '" width="' + banda + '" height="' + ph + '" fill="transparent" data-g="ini" data-tip="' + i + '"/>';
+  });
+  svg += '</svg>';
+  el.innerHTML = '<div class="leyenda"><span><i style="background:' + COLOR_ING + '"></i>Ventas</span><span><i style="background:' + COLOR_GAS + '"></i>Gastos</span></div>' +
+    '<div class="plot">' + svg + '<div class="tip hidden" id="tip"></div></div>';
+}
+
+// ---------- Bloque 9: recordatorios de pago al cliente del negocio
+function recordatoriosHtml(g) {
+  const conMail = S.clientes.filter(c => c.activo !== 'NO' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email || '')).length, act = S.clientes.filter(c => c.activo !== 'NO').length;
+  return '<div class="dos"><section class="card"><h2>Recordatorios de pago</h2><form id="cfg-rec" class="form">' +
+    campoHtml({ n: 'recordatorio_activo', label: 'Mandar recordatorios automáticos a mis clientes', tipo: 'check', valor: g.recordatorio_activo === 'SI' }) +
+    campoHtml({ n: 'recordatorio_dias', label: 'Días antes del vencimiento', tipo: 'number', step: 1, min: 0, max: 30, valor: g.recordatorio_dias === undefined || g.recordatorio_dias === '' ? 3 : g.recordatorio_dias,
+      ayuda: 'Un mail cuando falten estos días para el vencimiento (0 = el mismo día).' }) +
+    campoHtml({ n: 'recordatorio_vencido', label: 'Si no paga, uno más al día siguiente del vencimiento', tipo: 'check', valor: g.recordatorio_vencido !== 'NO' }) +
+    campoHtml({ n: 'recordatorio_pdf', label: 'Adjuntar el estado de cuenta en PDF', tipo: 'check', valor: g.recordatorio_pdf === 'SI' }) +
+    campoHtml({ n: 'recordatorio_texto', label: 'Texto propio (opcional)', tipo: 'textarea', valor: g.recordatorio_texto, ayuda: 'Por ejemplo, cómo te pueden pagar. Hasta 600 caracteres.' }) +
+    '<div class="modal-pie">' + boton('recPrueba', 'Mandarme una prueba', 'send') + boton('recGuardar', 'Guardar', 'save', '', 'btn-primary') + '</div></form>' +
+    '<ul class="pasos small" style="margin-top:12px"><li>Salen desde tu cuenta de Google, con el nombre de la empresa. Si el cliente responde, le llega a tu mail de avisos.</li>' +
+    '<li>Solo a clientes con mail en su ficha: hoy son <b>' + conMail + ' de ' + act + '</b>. A los demás no se les manda nada.</li>' +
+    '<li>Lo que ya estaba vencido antes de activarlo no dispara mails automáticos. Para eso está el botón <b>Mandar recordatorio</b> en la cuenta corriente de cada cliente.</li>' +
+    '<li>Se revisa una vez por día, a la mañana, junto con los avisos.</li></ul>' +
+    (S.modo === 'DEMO' ? '<p class="muted small" style="margin-top:8px">En la demostración no se manda ningún mail.</p>' : '') + '</section>' +
+    '<section class="card"><h2>Así le llega a tu cliente</h2><div id="rec-previa" class="rec-previa"><p class="muted small">Armando la vista previa…</p></div></section></div>';
+}
+function valoresRecordatorio() {
+  return { recordatorio_activo: $('#f-recordatorio_activo').checked ? 'SI' : 'NO', recordatorio_dias: $('#f-recordatorio_dias').value, recordatorio_vencido: $('#f-recordatorio_vencido').checked ? 'SI' : 'NO',
+    recordatorio_pdf: $('#f-recordatorio_pdf').checked ? 'SI' : 'NO', recordatorio_texto: $('#f-recordatorio_texto').value.trim() };
+}
+async function previaRecordatorio() {
+  const box = $('#rec-previa'); if (!box) return;
+  try {
+    const m = await api('recordatorio.prueba', { texto: $('#f-recordatorio_texto') ? $('#f-recordatorio_texto').value : undefined }, { silencioso: true });
+    if (!$('#rec-previa')) return;
+    $('#rec-previa').innerHTML = '<p class="small"><b>Asunto:</b> ' + esc(m.asunto) + '</p><div class="rec-mail">' + m.html + '</div>';
+  } catch (e) { box.innerHTML = '<p class="muted small">' + esc(e.message) + '</p>'; }
+}
+
+// ---------- Bloque 9: importar clientes y saldos iniciales desde Excel
+const IMP_COLS = [['nombre', 'Nombre o razón social', /^(nombre|razon social|cliente|denominacion)/], ['cuit', 'CUIT o DNI', /^(cuit|dni|cuil|documento|nro doc)/], ['cond_iva', 'Condición IVA', /^(condicion|cond iva|iva)/],
+  ['contacto', 'Contacto', /^contacto/], ['email', 'Email', /^(e ?mail|correo)/], ['telefono', 'Teléfono', /^(telefono|tel|celular|whatsapp)/], ['dia_limite', 'Día límite de cobro', /^dia/],
+  ['notas', 'Notas', /^(notas|observ)/], ['saldo', 'Saldo inicial', /^(saldo|deuda|debe)/], ['fecha_saldo', 'Fecha del saldo', /^fecha/]];
+const sinTilde = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+
+function modeloClientes() {
+  const ej = [['Almacén Don Pepe', '20-12345678-9', 'Monotributo', 'José', 'pepe@ejemplo.com', '11 5555-0000', 10, '', 45000, ''],
+    ['Juana Pérez', '27111222', 'Consumidor final', '', '', '', '', 'Paga en efectivo', '', '']];
+  descargar(xlsx([{ nombre: 'Clientes', anchos: [28, 16, 18, 14, 26, 16, 10, 22, 14, 14],
+    filas: [{ negrita: true, celdas: IMP_COLS.map(c => c[1]) }].concat(ej.map(f => ({ celdas: f.map(v => typeof v === 'number' ? { v } : v) }))) }]), 'Modelo clientes Si-Gestión.xlsx');
+}
+
+/** De la planilla leída a filas con nombre de campo. Reconoce los encabezados aunque cambien un poco. */
+function interpretarClientes(tabla) {
+  const k = tabla.findIndex(f => (f || []).some(v => /nombre|razon|cliente/.test(sinTilde(v))));
+  if (k < 0) throw new Error('No encontré la columna "Nombre". Usá el modelo de Excel.');
+  const cab = tabla[k].map(sinTilde), mapa = {};
+  IMP_COLS.forEach(c => { const i = cab.findIndex((h, j) => c[2].test(h) && Object.values(mapa).indexOf(j) < 0); if (i >= 0) mapa[c[0]] = i; });
+  const fechaIso = v => {
+    if (typeof v === 'number') { const d = new Date(Math.round((v - 25569) * 86400000)); return d.toISOString().slice(0, 10); }
+    const m = String(v || '').trim().match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
+    return m ? (m[3].length === 2 ? '20' + m[3] : m[3]) + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : String(v || '').trim();
+  };
+  return tabla.slice(k + 1).filter(f => f && f.some(v => String(v === undefined ? '' : v).trim() !== '')).map(f => {
+    const o = {};
+    Object.keys(mapa).forEach(c => { const v = f[mapa[c]]; o[c] = v === undefined || v === null ? '' : typeof v === 'number' && c !== 'fecha_saldo' && c !== 'cuit' && c !== 'telefono' ? v : String(v).trim(); });
+    if (o.fecha_saldo !== undefined && o.fecha_saldo !== '') o.fecha_saldo = fechaIso(f[mapa.fecha_saldo]);
+    return o;
+  });
+}
+
+function importarClientes() {
+  abrirModal('<h2>Importar clientes desde Excel</h2>' +
+    '<p class="small">Cargá de una vez tu lista de clientes y lo que cada uno te debe hoy. Primero te muestro qué voy a hacer y recién cargo cuando confirmás.</p>' +
+    '<ol class="pasos small"><li>Bajá el <button type="button" class="btn-link" data-act="cliModelo">modelo de Excel</button> y completalo (o usá tu propia planilla con encabezados parecidos). Solo el nombre es obligatorio.</li>' +
+    '<li>El <b>saldo inicial</b> es lo que el cliente te debe al empezar a usar el sistema. Queda en su cuenta corriente, pero no cuenta como venta del mes.</li>' +
+    '<li>Los clientes que ya existen (mismo CUIT o mismo nombre) no se tocan; si traen saldo y todavía no tienen uno, se les carga.</li></ol>' +
+    '<div class="campo"><label for="imp-fecha">Fecha del saldo inicial (si el archivo no la trae)</label><input id="imp-fecha" type="date" value="' + hoy() + '"></div>' +
+    '<div class="campo"><label for="imp-archivo">Archivo (Excel o CSV)</label><input id="imp-archivo" type="file" accept=".xlsx,.csv,.txt"></div>' +
+    '<div class="modal-pie"><button type="button" class="btn" data-act="cerrar">Cancelar</button></div>', true);
+  $('#imp-archivo').addEventListener('change', async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      cargando(true);
+      const filas = interpretarClientes(/\.xlsx$/i.test(f.name) ? await leerXlsx(await f.arrayBuffer()) : leerCsv(await f.text()));
+      if (!filas.length) throw new Error('El archivo no tiene clientes.');
+      const fechaDef = $('#imp-fecha').value;
+      const an = await api('clientes.importar', { filas, fecha: fechaDef });
+      revisarImportacion(filas, fechaDef, an);
+    } catch (err) { toast(err.message, 'error'); e.target.value = ''; } finally { cargando(false); }
+  });
+}
+
+function revisarImportacion(filas, fechaDef, an) {
+  const r = an.resumen, EST = { nuevo: ['verde', 'Nuevo'], existe: ['azul', 'Ya existe: solo saldo'], omitir: ['', 'Ya existe: no se toca'], error: ['rojo', 'No se carga'] };
+  const hay = r.nuevos > 0 || r.saldos > 0;
+  abrirModal('<h2>Revisá antes de importar</h2>' +
+    '<div class="kpi-grid kpi-mini">' + kpi('person_add', 'Clientes nuevos', r.nuevos) + kpi('account_balance', 'Saldos iniciales', r.saldos + ' · ' + plata(r.total_saldos)) +
+    kpi('block', 'Omitidos', r.omitidos) + kpi('error', 'Con errores', r.errores, r.errores ? 'bad' : '') + '</div>' +
+    tabla([{ t: 'Fila', c: 'num hm' }, { t: 'Cliente' }, { t: 'Saldo', c: 'num' }, { t: 'Qué pasa' }],
+      an.filas.map(f => ({ c: [f.fila, esc(f.nombre || '—') + (f.cuit ? '<br><span class="muted small">' + esc(f.cuit) + '</span>' : ''), f.saldo ? plata(f.saldo) : '—',
+        '<span class="chip ' + EST[f.estado][0] + '">' + EST[f.estado][1] + '</span>' + (f.error ? '<br><span class="small neg">' + esc(f.error) + '</span>' : '') +
+        (f.avisos && f.avisos.length ? '<br><span class="muted small">' + esc(f.avisos.join(' ')) + '</span>' : '')] }))) +
+    (r.errores ? '<p class="small" style="margin-top:8px">Las filas con error no se cargan. Podés corregirlas en el archivo y volver a importarlo: lo que ya entró se reconoce y no se duplica.</p>' : '') +
+    '<div class="modal-pie"><button type="button" class="btn" data-act="cerrar">Cancelar</button>' +
+    (hay ? '<button type="button" class="btn btn-primary" id="imp-ok">' + ico('check') + 'Importar</button>' : '') + '</div>', true);
+  const ok = $('#imp-ok');
+  if (ok) ok.onclick = async () => {
+    try {
+      const res = await api('clientes.importar', { filas, fecha: fechaDef, confirmar: true });
+      cerrarModal(); S.forzar = true;
+      toast('Listo: ' + res.importados + (res.importados === 1 ? ' cliente nuevo' : ' clientes nuevos') + ' y ' + res.saldos + (res.saldos === 1 ? ' saldo inicial.' : ' saldos iniciales.'), 'ok');
+      recargar();
+    } catch (err) { toast(err.message, 'error'); }
+  };
+}
+
+// ---------- Bloque 9: botón rápido "+" (venta o cobro en dos toques, pensado para el celular)
+function pintarRapido() {
+  const b = $('#rapido'); if (!b) return;
+  b.classList.toggle('hidden', !puede('ventas') || soloLectura());
+}
+function menuRapido() {
+  abrirModal('<h2>Carga rápida</h2><div class="eleccion">' +
+    '<button type="button" class="opcion" data-act="compNuevo" data-c="VENTA">' + ico('receipt_long') + '<b>+ Venta</b><span>Factura interna a un cliente</span></button>' +
+    '<button type="button" class="opcion" data-act="cancNueva" data-c="VENTA">' + ico('payments') + '<b>+ Cobro</b><span>Lo que te pagó un cliente</span></button>' +
+    '</div><div class="modal-pie"><button type="button" class="btn" data-act="cerrar">Cerrar</button></div>');
+}
 
 // ---------- Clientes y proveedores
 
@@ -520,7 +699,7 @@ function buscadorEntidades(circ, f) {
 }
 
 VISTAS.clientes = async function () {
-  $('#acciones').innerHTML = boton('entNuevo', 'Nuevo cliente', 'person_add', ' data-c="VENTA"', 'btn-primary');
+  $('#acciones').innerHTML = boton('cliImportar', 'Importar desde Excel', 'upload_file') + boton('entNuevo', 'Nuevo cliente', 'person_add', ' data-c="VENTA"', 'btn-primary');
   $('#main').innerHTML = '<section class="card">' + buscadorEntidades('VENTA', S.fCli) + '<div id="ent-lista">' + tablaEntidades('VENTA', listaEntidades('VENTA', S.fCli, S.clientes)) + '</div></section>';
 };
 
@@ -637,7 +816,9 @@ async function vistaCuenta(circ, id) {
   const deuda = p.comprobantes.reduce((a, x) => a + x.pendiente, 0), cred = p.creditos.reduce((a, x) => a + x.pendiente, 0);
   $('#titulo').textContent = c.nombre;
   $('#acciones').innerHTML = boton('nav', 'Volver', 'arrow_back', ' data-v="' + C.vSaldos + '"') + boton('entVer', 'Ficha', 'badge', dc + ' data-id="' + id + '"') +
-    boton('estado', 'Estado de cuenta', 'description', dc + ' data-id="' + id + '"') + boton('cancNueva', C.Verbo, C.iconoCanc, dc + ' data-id="' + id + '"', 'btn-primary');
+    boton('estado', 'Estado de cuenta', 'description', dc + ' data-id="' + id + '"') +
+    (circ === 'VENTA' && deuda > 0 ? boton('recordar', 'Mandar recordatorio', 'forward_to_inbox', dc + ' data-id="' + id + '"') : '') +
+    boton('cancNueva', C.Verbo, C.iconoCanc, dc + ' data-id="' + id + '"', 'btn-primary');
   $('#main').innerHTML = '<div class="kpi-grid">' + kpi('request_quote', 'Pendiente', plata(deuda), deuda > 0 ? 'warn' : 'ok') + kpi('savings', C.aCuenta, plata(cred)) +
     kpi('balance', 'Saldo', plata(r2(deuda - cred)), deuda - cred > 0 ? '' : 'ok') + '</div>' +
     '<section class="card"><h2>Comprobantes pendientes</h2>' +
@@ -804,10 +985,12 @@ function barra(x, y0, y1, w, rad) {
   return 'M' + x + ',' + y0 + 'V' + (y1 - rr) + 'Q' + x + ',' + y1 + ' ' + (x + rr) + ',' + y1 + 'H' + (x + w - rr) + 'Q' + (x + w) + ',' + y1 + ' ' + (x + w) + ',' + (y1 - rr) + 'V' + y0 + 'Z';
 }
 function mostrarTip(rect) {
-  const f = S.infDatos && S.infDatos.filas && S.infDatos.filas[Number(rect.dataset.tip)], tip = $('#tip'), plot = rect.closest('.plot');
+  const ini = rect.dataset.g === 'ini', k = Number(rect.dataset.tip);
+  const f = ini ? (S.iniGraf && S.iniGraf.meses[k]) : (S.infDatos && S.infDatos.filas && S.infDatos.filas[k]), tip = $('#tip'), plot = rect.closest('.plot');
   if (!f || !tip) return;
-  tip.innerHTML = '<b>' + nomMes(f.mes) + '</b><div><i style="background:' + COLOR_ING + '"></i>Ingresos <span>' + plata(f.ingresos) + '</span></div>' +
-    '<div><i style="background:' + COLOR_GAS + '"></i>Gastos <span>' + plata(f.gastos) + '</span></div><div class="res">Resultado <span>' + plata(f.resultado) + '</span></div>';
+  tip.innerHTML = '<b>' + nomMes(f.mes) + '</b><div><i style="background:' + COLOR_ING + '"></i>' + (ini ? 'Ventas' : 'Ingresos') + ' <span>' + plata(ini ? f.ventas : f.ingresos) + '</span></div>' +
+    '<div><i style="background:' + COLOR_GAS + '"></i>Gastos <span>' + plata(f.gastos) + '</span></div><div class="res">Resultado <span>' + plata(f.resultado) + '</span></div>' +
+    (ini ? '<div class="res">Cobrado en el mes <span>' + plata(f.cobrado) + '</span></div>' : '');
   tip.classList.remove('hidden');
   document.querySelectorAll('.plot .hit.on').forEach(x => x.classList.remove('on'));
   rect.classList.add('on');
@@ -939,6 +1122,7 @@ function seccionesCfg() {
   const cfg = puede('config'), l = S.licencia;
   return [
     { id: 'empresa', ico: 'storefront', t: 'Empresa', d: 'Nombre, mail de avisos, IVA, numeración y colores', ver: cfg },
+    { id: 'recordatorios', ico: 'forward_to_inbox', t: 'Recordatorios de pago', d: S.config && S.config.recordatorio_activo === 'SI' ? 'Activados: mail a tus clientes antes y después del vencimiento' : 'Mail automático a tus clientes cuando se acerca o pasa el vencimiento', ver: cfg },
     { id: 'registro', ico: 'category', t: 'Conceptos y cuentas', d: 'Cómo clasificás ventas y gastos, y dónde está la plata', ver: cfg },
     { id: 'usuarios', ico: 'manage_accounts', t: 'Usuarios y seguridad', d: 'Tu cuenta, contraseñas, otro usuario y cierre automático', ver: true },
     { id: 'licencia', ico: 'verified', t: 'Licencia', d: l ? (LIC_TXT[l.estado] || ['', l.estado])[1] + (l.negocio ? ' · ' + l.negocio : '') : '', ver: S.modo === 'CLIENTE' && esPrincipal() },
@@ -984,6 +1168,7 @@ VISTAS.config = async function (sec) {
       '<section class="card"><h2>Cuentas de tesorería ' + boton('ctaNueva', 'Nueva', 'add', '', 'btn-sm') + '</h2>' +
       tabla([{ t: 'Cuenta' }, { t: 'Tipo' }, { t: '' }], S.cuentas.map(c => ({ c: [esc(c.nombre) + (c.activo === 'NO' ? ' <span class="chip">Inactiva</span>' : ''), '<span class="chip">' + esc(c.tipo) + '</span>',
         icoBtn('ctaEditar', 'edit', 'Editar', ' data-id="' + c.id + '"')] }))) + '</section></div>',
+    recordatorios: () => recordatoriosHtml(g),
     usuarios: () => cardsCuenta(),
     licencia: () => cardLicencia(),
     'clientes-sg': () => '<section class="card"><h2>Licencias de tus clientes</h2><div id="licencias-cfg"><p class="muted small">Consultando…</p></div></section>' +
@@ -1023,6 +1208,7 @@ VISTAS.config = async function (sec) {
     });
   }
   if (x.id === 'usuarios' && esPrincipal()) api('usuarios.listar', {}, { silencioso: true }).then(pintarUsuarios).catch(() => {});
+  if (x.id === 'recordatorios') { const t = $('#f-recordatorio_texto'); if (t) t.addEventListener('input', () => { clearTimeout(S.tRec); S.tRec = setTimeout(previaRecordatorio, 500); }); previaRecordatorio(); }
   if (x.id === 'registro' && S.modo === 'COMPLETO') api('maestra.apps', {}, { silencioso: true }).then(a => { S.apps = a; }).catch(() => {});
   if (x.id === 'clientes-sg') {
     api('licencias.listar', {}, { silencioso: true }).then(pintarLicencias).catch(() => {});
@@ -1902,6 +2088,24 @@ const ACT = {
   recargar: () => recargar(),
   cerrar: () => cerrarModal(),
   entNuevo: d => formEntidad(circDe(d)),
+  cliImportar: () => importarClientes(),
+  cliModelo: () => modeloClientes(),
+  rapido: () => menuRapido(),
+  recordar: async d => {
+    const c = entidad('VENTA', d.id);
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email || '')) return toast(c.nombre + ' no tiene mail en su ficha. Cargalo con "Editar" en la ficha.', 'error');
+    if (!confirm('¿Mandarle a ' + c.nombre + ' (' + c.email + ') un mail con todo lo que tiene pendiente?')) return;
+    const r = await api('cobrar.recordatorio', { cliente_id: d.id });
+    toast('Recordatorio enviado a ' + r.enviado_a + '.', 'ok');
+  },
+  recGuardar: async () => {
+    if (!$('#cfg-rec').reportValidity()) return;
+    await api('config.guardar', valoresRecordatorio()); toast('Recordatorios guardados.', 'ok'); S.forzar = true; recargar();
+  },
+  recPrueba: async () => {
+    const r = await api('recordatorio.prueba', { enviar: true, texto: $('#f-recordatorio_texto').value });
+    toast('Te mandé una prueba a ' + r.enviado_a + '.', 'ok');
+  },
   entVer: d => ir(CIR[circDe(d)].vFicha, d.id),
   entEditar: d => formEntidad(circDe(d), entidad(circDe(d), d.id)),
   cuenta: d => ir(CIR[circDe(d)].vCuenta, d.id),

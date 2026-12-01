@@ -74,14 +74,15 @@ main { display: flex; flex-direction: column; gap: 18px; }
 /* ---------- Tarjetas e indicadores ---------- */
 .card { background: var(--card-bg); border: 1px solid var(--border-light); border-radius: var(--radius-md); padding: 18px; box-shadow: var(--shadow-sm); }
 .card h2 { font-size: 16px; font-weight: 700; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(235px, 1fr)); gap: 14px; }
 .kpi { background: var(--card-bg); border: 1px solid var(--border-light); border-radius: var(--radius-md); padding: 16px; box-shadow: var(--shadow-sm); display: flex; align-items: center; gap: 14px; }
 .kpi-icon { width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: var(--primary-container); color: var(--primary-color); }
 .kpi.ok .kpi-icon { background: var(--success-container); color: var(--success-color); }
 .kpi.bad .kpi-icon { background: var(--danger-container); color: var(--danger-color); }
 .kpi.warn .kpi-icon { background: var(--warn-container); color: var(--warn-color); }
 .kpi small { color: var(--text-secondary); font-size: 12.5px; font-weight: 600; }
-.kpi b { display: block; font-size: 20px; letter-spacing: -0.4px; }
+.kpi b { display: block; font-size: 20px; letter-spacing: -0.4px; white-space: nowrap; }
+.kpi > div:last-child { min-width: 0; }
 .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
 .fila { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--border-light); }
 .fila:last-child { border-bottom: none; }
@@ -419,3 +420,30 @@ body[data-tema="crimson-ink"] {
 .logo-prev { flex: 0 0 auto; width: 96px; height: 96px; border: 1px dashed var(--border-color); border-radius: var(--radius-sm); display: flex; align-items: center; justify-content: center; background: #fff; overflow: hidden; }
 .logo-prev img { max-width: 100%; max-height: 100%; object-fit: contain; }
 label.btn { cursor: pointer; }
+
+/* ---------------------------------------------------------------- Bloque 9 */
+/* Botón rápido "+": venta o cobro en dos toques */
+.rapido { position: fixed; right: 24px; bottom: 24px; width: 56px; height: 56px; border-radius: 18px; border: 0; background: var(--primary-color); color: #fff;
+  box-shadow: 0 8px 20px rgba(0,0,0,.18), 0 2px 6px rgba(0,0,0,.10); cursor: pointer; z-index: 45; display: flex; align-items: center; justify-content: center; }
+.rapido:hover { background: var(--primary-hover); }
+.rapido .material-symbols-rounded { font-size: 30px; }
+.rapido.hidden, .app.hidden ~ .rapido { display: none; }
+@media (max-width: 860px) { .rapido { right: 16px; bottom: calc(78px + env(safe-area-inset-bottom)); width: 52px; height: 52px; } }
+
+/* Gráficos de Inicio */
+.grafico.ini { min-height: 270px; }
+.plot .eje.res { font-weight: 700; fill: var(--text-primary); }
+.plot .eje.res.neg { fill: var(--danger-color); }
+.hbar { display: flex; flex-direction: column; gap: 12px; }
+.hbar-fila { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; font-size: 13px; }
+.hbar-n { color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbar-v { font-weight: 700; font-variant-numeric: tabular-nums; }
+.hbar-pista { grid-column: 1 / -1; height: 10px; border-radius: 5px; background: var(--border-light); overflow: hidden; }
+.hbar-pista i { display: block; height: 100%; border-radius: 0 5px 5px 0; }
+
+/* Recordatorios: vista previa del mail */
+.rec-mail { border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 14px; background: #fff; margin-top: 8px; overflow-x: auto; }
+.kpi-mini { margin-bottom: 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.kpi-mini .kpi { padding: 10px 12px; }
+.kpi-mini .kpi b { font-size: 15px; }
+.dos > * { min-width: 0; }   /* que una tabla ancha no empuje la pantalla de costado en el celular */
