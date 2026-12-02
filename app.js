@@ -364,7 +364,7 @@ function permisoBoton(act, c) {
   const porCirc = c === 'COMPRA' ? 'compras' : 'ventas';
   if (/Anular$/.test(act)) return ['anular'];
   if (['compNuevo', 'cancNueva', 'entNuevo', 'entEditar', 'credAplicar', 'compNro', 'recordar'].indexOf(act) >= 0) return [porCirc];
-  if (['cliImportar', 'rapido'].indexOf(act) >= 0) return ['ventas'];
+  if (['cliImportar', 'rapido', 'saldoInicial', 'noDup'].indexOf(act) >= 0) return ['ventas'];
   if (act === 'recPrueba') return ['config'];
   if (['aboNuevo', 'venAbonos'].indexOf(act) >= 0) return ['ventas'];
   if (act === 'arcaImportar') return [porCirc];
@@ -476,7 +476,7 @@ VISTAS.inicio = async function () {
     kpi('payments', 'Cobrado en el mes', plata(d.cobrado_mes)) +
     kpi('outbox', 'Pagado en el mes', plata(d.pagado_mes)) +
     (d.sin_retirar === undefined || (d.modo && d.modo !== 'COMPLETO') ? '' : kpi('savings', 'Sin retirar (acumulado)', plata(d.sin_retirar))) +
-    '</div>') + (d.graficos ? graficosInicioHtml(d.graficos) : '') + '<div class="dos">' +
+    '</div>') + duplicadosHtml(d.duplicados) + (d.graficos ? graficosInicioHtml(d.graficos) : '') + '<div class="dos">' +
     '<section class="card"><h2>Clientes sin cobro pasada la fecha límite <span class="chip ' + (d.avisos.length ? 'rojo' : 'verde') + '">' + d.avisos.length + '</span></h2>' +
     (d.avisos.length ? tabla([{ t: 'Cliente' }, { t: 'Venció', c: 'hm' }, { t: 'Días', c: 'num' }, { t: 'Pendiente', c: 'num' }, { t: '' }],
       d.avisos.map(a => ({ c: ['<button class="link" data-act="cuenta" data-c="VENTA" data-id="' + a.entidad_id + '">' + esc(a.entidad) + '</button><br><span class="muted small">' + esc(a.id) + '</span>',
@@ -587,6 +587,40 @@ async function previaRecordatorio() {
     if (!$('#rec-previa')) return;
     $('#rec-previa').innerHTML = '<p class="small"><b>Asunto:</b> ' + esc(m.asunto) + '</p><div class="rec-mail">' + m.html + '</div>';
   } catch (e) { box.innerHTML = '<p class="muted small">' + esc(e.message) + '</p>'; }
+}
+
+// ---------- Bloque 9: posible deuda cargada dos veces (aviso en Inicio)
+function duplicadosHtml(l) {
+  if (!l || !l.length) return '';
+  return '<section class="card aviso-dup"><h2>' + ico('content_copy') + 'Posible deuda cargada dos veces <span class="chip ambar">' + l.length + '</span></h2>' +
+    '<p class="small">Estos clientes tienen una factura de abono y otra cargada a mano por el mismo importe, las dos sin cobrar. Si son el mismo trabajo, anulá una de las dos desde Ventas. Si no, tocá <b>No es duplicada</b> y no se avisa más.</p>' +
+    tabla([{ t: 'Cliente' }, { t: 'Cargada a mano', c: 'hm' }, { t: 'Abono generado', c: 'hm' }, { t: 'Importe', c: 'num' }, { t: '' }],
+      l.map(x => ({ c: ['<button class="link" data-act="cuenta" data-c="VENTA" data-id="' + x.cliente_id + '">' + esc(x.cliente) + '</button>',
+        esc(x.manual.id) + '<br><span class="muted small">' + fecha(x.manual.fecha) + (x.manual.detalle ? ' · ' + esc(x.manual.detalle) : '') + '</span>',
+        esc(x.abono.id) + '<br><span class="muted small">' + fecha(x.abono.fecha) + ' · ' + esc(x.abono.detalle || '') + '</span>',
+        plata(x.abono.importe), boton('noDup', 'No es duplicada', 'done', ' data-par="' + esc(x.par) + '"')] }))) + '</section>';
+}
+
+function formSaldoInicial(id) {
+  const c = entidad('VENTA', id);
+  abrirModal('<h2>Saldo inicial de ' + esc(c.nombre) + '</h2>' +
+    '<p class="small">Es lo que el cliente te debía <b>antes de empezar a usar el sistema</b>. Suma a su cuenta corriente, pero no cuenta como venta del mes. ' +
+    'No lo uses para deudas que ya están en facturas de abono: ahí quedaría cargada dos veces.</p>' +
+    '<form id="f-si" class="form">' + campoHtml({ n: 'si_importe', label: 'Importe adeudado', tipo: 'number', step: '0.01', min: '0.01', req: true }) +
+    campoHtml({ n: 'si_fecha', label: 'A qué fecha', tipo: 'date', valor: hoy(), req: true }) +
+    '<div class="modal-pie"><button type="button" class="btn" data-act="cerrar">Cancelar</button><button type="submit" class="btn btn-primary">' + ico('save') + 'Cargar</button></div></form>');
+  $('#f-si').onsubmit = async e => {
+    e.preventDefault();
+    try {
+      const fila = { cliente_id: id, nombre: c.nombre, saldo: Number($('#f-si_importe').value), fecha_saldo: $('#f-si_fecha').value };
+      const an = await api('clientes.importar', { filas: [fila], fecha: fila.fecha_saldo });
+      const f = an.filas[0];
+      if (f.estado === 'error') throw new Error(f.error);
+      if (!f.saldo) throw new Error((f.avisos || [])[0] || 'No se cargó: revisá el importe.');
+      await api('clientes.importar', { filas: [fila], fecha: fila.fecha_saldo, confirmar: true });
+      cerrarModal(); toast('Saldo inicial cargado.', 'ok'); S.forzar = true; recargar();
+    } catch (err) { toast(err.message, 'error'); }
+  };
 }
 
 // ---------- Bloque 9: importar clientes y saldos iniciales desde Excel
@@ -818,6 +852,7 @@ async function vistaCuenta(circ, id) {
   $('#acciones').innerHTML = boton('nav', 'Volver', 'arrow_back', ' data-v="' + C.vSaldos + '"') + boton('entVer', 'Ficha', 'badge', dc + ' data-id="' + id + '"') +
     boton('estado', 'Estado de cuenta', 'description', dc + ' data-id="' + id + '"') +
     (circ === 'VENTA' && deuda > 0 ? boton('recordar', 'Mandar recordatorio', 'forward_to_inbox', dc + ' data-id="' + id + '"') : '') +
+    (circ === 'VENTA' ? boton('saldoInicial', 'Saldo inicial', 'history', ' data-id="' + id + '"') : '') +
     boton('cancNueva', C.Verbo, C.iconoCanc, dc + ' data-id="' + id + '"', 'btn-primary');
   $('#main').innerHTML = '<div class="kpi-grid">' + kpi('request_quote', 'Pendiente', plata(deuda), deuda > 0 ? 'warn' : 'ok') + kpi('savings', C.aCuenta, plata(cred)) +
     kpi('balance', 'Saldo', plata(r2(deuda - cred)), deuda - cred > 0 ? '' : 'ok') + '</div>' +
@@ -2089,6 +2124,11 @@ const ACT = {
   cerrar: () => cerrarModal(),
   entNuevo: d => formEntidad(circDe(d)),
   cliImportar: () => importarClientes(),
+  saldoInicial: d => formSaldoInicial(d.id),
+  noDup: async d => {
+    if (!confirm('¿Confirmás que no es la misma deuda? No se va a volver a avisar por estas dos facturas.')) return;
+    await api('ventas.noDuplicado', { par: d.par }); toast('Listo, no se avisa más.', 'ok'); S.forzar = true; recargar();
+  },
   cliModelo: () => modeloClientes(),
   rapido: () => menuRapido(),
   recordar: async d => {

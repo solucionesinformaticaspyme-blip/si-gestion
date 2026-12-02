@@ -447,3 +447,7 @@ label.btn { cursor: pointer; }
 .kpi-mini .kpi { padding: 10px 12px; }
 .kpi-mini .kpi b { font-size: 15px; }
 .dos > * { min-width: 0; }   /* que una tabla ancha no empuje la pantalla de costado en el celular */
+/* Aviso de posible deuda cargada dos veces */
+.aviso-dup { border-left: 4px solid var(--warning-color, #fab219); margin-bottom: 18px; }
+.aviso-dup h2 { display: flex; align-items: center; justify-content: flex-start; gap: 8px; }
+.aviso-dup h2 .chip { margin-left: auto; }
