@@ -105,7 +105,7 @@ function toast(msg, tipo) {
 const LECTURAS = new Set(['inicio', 'clientes.listar', 'abonos.listar', 'ventas.listar', 'cobrar.saldos', 'cobrar.pendientes', 'cobrar.recibos',
   'cobrar.estadoCuenta', 'proveedores.listar', 'compras.listar', 'pagar.saldos', 'pagar.pendientes', 'pagar.pagos', 'pagar.estadoCuenta',
   'tesoreria.saldos', 'tesoreria.movimientos', 'tesoreria.paraRetirar', 'informes.rentabilidad', 'informes.conceptos', 'informes.saldos',
-  'informes.retiros', 'informes.iva', 'config.leer', 'gastos.estado', 'respaldo.estado', 'maestra.estado', 'maestra.apps']);
+  'informes.retiros', 'informes.iva', 'config.leer', 'gastos.estado', 'respaldo.estado', 'respaldo.listar', 'maestra.estado', 'maestra.apps']);
 const SIN_CAMBIOS = new Set(['clave.estado', 'recordatorio.prueba', 'arca.analizar', 'arca.sinIdentificar', 'licencias.listar', 'licencia.estado', 'sistema.estado', 'registro.listar', 'datos.exportar', 'usuarios.yo', 'acceso.salir', 'acceso.estado', 'acceso.entrar', 'acceso.recuperar', 'acceso.restablecer', 'acceso.crearPrincipal', 'cobrar.estadoCuentaPdf', 'pagar.estadoCuentaPdf', 'informes.pdf', 'lote']);   // consultas que no se guardan
 const NO_PRECARGAR = new Set(['gastos.estado']);   // consulta la app de gastos: solo cuando se abre Configuración
 const LS_CACHE = 'sg_cache2', FRESCO_MS = 20000, MAX_GUARDADOS = 80;   // "2": descarta lo guardado por versiones anteriores de la app
@@ -371,7 +371,7 @@ function permisoBoton(act, c) {
   if (['movNuevo', 'trfNueva', 'retNuevo'].indexOf(act) >= 0) return ['tesoreria'];
   if (['infExcel', 'infPdf'].indexOf(act) >= 0) return ['informes'];
   if (['cuenta', 'pdf', 'estado'].indexOf(act) >= 0) return [porCirc, 'informes'];
-  if (['maestraSync', 'respaldoHacer', 'gastosReintentar'].indexOf(act) >= 0) return ['config'];
+  if (['maestraSync', 'respaldoHacer', 'respRestaurar', 'gastosReintentar'].indexOf(act) >= 0) return ['config'];
   return null;
 }
 const LEER_EN_SOLO_LECTURA = ['infExcel', 'infPdf', 'cuenta', 'pdf', 'estado', 'respaldoHacer', 'datosExportar'];
@@ -479,15 +479,18 @@ VISTAS.inicio = async function () {
     '</div>') + duplicadosHtml(d.duplicados) + (d.graficos ? graficosInicioHtml(d.graficos) : '') + '<div class="dos">' +
     '<section class="card"><h2>Clientes sin cobro pasada la fecha límite <span class="chip ' + (d.avisos.length ? 'rojo' : 'verde') + '">' + d.avisos.length + '</span></h2>' +
     (d.avisos.length ? tabla([{ t: 'Cliente' }, { t: 'Venció', c: 'hm' }, { t: 'Días', c: 'num' }, { t: 'Pendiente', c: 'num' }, { t: '' }],
-      d.avisos.map(a => ({ c: ['<button class="link" data-act="cuenta" data-c="VENTA" data-id="' + a.entidad_id + '">' + esc(a.entidad) + '</button><br><span class="muted small">' + esc(a.id) + '</span>',
+      d.avisos.map(a => ({ c: ['<button class="link" data-act="cuenta" data-c="VENTA" data-id="' + a.entidad_id + '">' + esc(a.entidad) + '</button><br><span class="muted small">' +
+        (a.cantidad > 1 ? a.cantidad + ' comprobantes vencidos' : esc(a.id)) + '</span>',
         fecha(a.vencimiento), a.dias, plata(a.pendiente), boton('cancNueva', 'Cobrar', '', ' data-c="VENTA" data-id="' + a.entidad_id + '"', 'btn-sm')] })))
       : '<p class="vacio">Todo al día.</p>') + '</section>' +
-    '<section class="card"><h2>Pagos a proveedores: vencidos y próximos 7 días <span class="chip ' + (d.pagos.length ? 'ambar' : 'verde') + '">' + d.pagos.length + '</span></h2>' +
+    '<section class="card"><h2>Pagos a proveedores: vencidos y próximos 7 días <span class="chip ' + (d.pagos.length ? 'ambar' : 'verde') + '">' + (d.pagos_total || d.pagos.length) + '</span></h2>' +
     (d.pagos.length ? tabla([{ t: 'Proveedor' }, { t: 'Vence' }, { t: 'Pendiente', c: 'num' }, { t: '' }],
       d.pagos.map(p => ({ c: ['<button class="link" data-act="cuenta" data-c="COMPRA" data-id="' + p.entidad_id + '">' + esc(p.entidad) + '</button><br><span class="muted small">' + esc(p.id) + (p.nro_factura_real ? ' · ' + esc(p.nro_factura_real) : '') + '</span>',
         fecha(p.vencimiento) + (p.vencimiento < h ? ' <span class="chip rojo">Vencido</span>' : p.vencimiento === h ? ' <span class="chip ambar">Hoy</span>' : ''),
         plata(p.pendiente), boton('cancNueva', 'Pagar', '', ' data-c="COMPRA" data-id="' + p.entidad_id + '"', 'btn-sm')] })))
-      : '<p class="vacio">Nada por pagar en los próximos días.</p>') + '</section></div>' +
+      : '<p class="vacio">Nada por pagar en los próximos días.</p>') +
+    (d.pagos_total > d.pagos.length ? '<p class="muted small" style="margin-top:8px">Se muestran los ' + d.pagos.length + ' más urgentes de ' + d.pagos_total + '. ' +
+      '<button class="link" data-act="nav" data-v="pagar">Ver todos en Cuentas a pagar</button></p>' : '') + '</section></div>' +
     (d.maestra_error ? '<section class="card aviso"><h2>No se pudo actualizar la planilla MAESTRA ' + boton('maestraSync', 'Reintentar', 'sync', '', 'btn-sm') + '</h2>' +
       '<p class="small">' + esc(d.maestra_error) + '</p></section>' : '') +
     (d.respaldo && d.respaldo.error ? '<section class="card aviso"><h2>La copia de seguridad semanal no se pudo hacer ' + boton('respaldoHacer', 'Reintentar', 'sync', '', 'btn-sm') + '</h2>' +
@@ -805,6 +808,7 @@ async function vistaComprobantes(circ) {
     '<div class="campo"><label for="fc-mes">Mes</label><input id="fc-mes" type="month" value="' + f.mes + '" data-chg="compFiltro"' + dc + '></div>' +
     '<div class="campo"><label for="fc-ent">' + C.Ent + '</label>' + selectHtml('fc-ent', optEnt(circ), f.entidad_id, 'compFiltro', 'Todos', dc) + '</div>' +
     '<label class="check"><input id="fc-anu" type="checkbox" data-chg="compFiltro"' + dc + (f.anulados ? ' checked' : '') + '> Ver anulados</label></div>' +
+    (!f.mes && lista.length >= 1000 ? '<p class="muted small" style="margin-bottom:8px">Se muestran los 1.000 más recientes. Elegí un mes para ver los anteriores.</p>' : '') +
     tablaComprobantes(circ, lista, true) + '</section>';
 }
 
@@ -1259,9 +1263,21 @@ VISTAS.config = async function (sec) {
     const el = $('#respaldo-cfg'); if (!el) return;
     el.innerHTML = '<p class="small">' + (r.ultimo ? 'Última copia: <b>' + esc(fecha(r.ultimo.slice(0, 10)) + ' ' + r.ultimo.slice(11)) + '</b>' + (r.carpeta_url ? ' · <a href="' + esc(r.carpeta_url) + '" target="_blank" rel="noopener">Ver carpeta</a>' : '') : 'Todavía no se hizo ninguna copia.') + '</p>' +
       (r.error ? '<p class="neg small">' + esc(r.error) + '</p>' : '') +
-      '<p class="muted small" style="margin-top:8px">Una vez por semana se copia la planilla de datos a la carpeta "Si-Gestión - Respaldos" de tu Drive. Se guardan las ' + r.guardar + ' copias más nuevas; las anteriores van a la papelera de Drive.</p>';
+      '<p class="muted small" style="margin-top:8px">Una vez por semana se copia la planilla de datos a la carpeta "Si-Gestión - Respaldos" de tu Drive. Se guardan las ' + r.guardar + ' copias más nuevas; las anteriores van a la papelera de Drive.</p>' +
+      '<div id="respaldo-lista"></div>';
+    api('respaldo.listar', {}, { silencioso: true }).then(pintarCopias).catch(() => {});
   }).catch(() => {});
 };
+
+/** Copias disponibles para restaurar (solo el principal). */
+function pintarCopias(r) {
+  const el = $('#respaldo-lista'); if (!el || !r || !r.copias.length) return;
+  el.innerHTML = '<h3 style="margin-top:14px">Volver a una copia</h3>' +
+    '<p class="small">Si algo se cargó mal y querés volver los datos a como estaban en una copia. Antes de restaurar se hace una copia de lo que hay ahora, así que se puede deshacer. ' +
+    'Los usuarios, las contraseñas y la licencia no cambian.</p>' +
+    tabla([{ t: 'Copia' }, { t: 'Hecha el' }, { t: '' }], r.copias.map(c => ({ c: [esc(c.nombre), fecha(c.creada.slice(0, 10)) + ' ' + esc(c.creada.slice(11)),
+      boton('respRestaurar', 'Restaurar', 'settings_backup_restore', ' data-id="' + esc(c.id) + '" data-v="' + esc(c.creada) + '"', 'btn-sm')] })));
+}
 
 // ------------------------------------------------------------ Licencia (bloque 4)
 const LIC_TXT = { VIGENTE: ['verde', 'Vigente'], GRACIA: ['ambar', 'En gracia'], VENCIDA: ['rojo', 'Solo lectura'], PENDIENTE: ['ambar', 'Sin confirmar'] };
@@ -2269,6 +2285,13 @@ const ACT = {
     toast('MAESTRA actualizada: ' + m.resumen.clientes + ' clientes, ' + m.resumen.cuotas + ' cuotas, ' + m.resumen.ventas + ' ventas.', 'ok');
     pintarMaestra(m);
     if (S.vista === 'inicio') recargar();
+  },
+  respRestaurar: async d => {
+    const t = prompt('Vas a reemplazar TODOS los datos actuales por los de la copia del ' + fecha(d.v.slice(0, 10)) + ' ' + d.v.slice(11) + '.\n' +
+      'Lo cargado después de esa copia deja de estar (queda guardado en la copia "antes de restaurar").\n\nPara confirmar, escribí RESTAURAR:');
+    if (t === null) return;
+    const r = await api('respaldo.restaurar', { id: d.id, confirmar: t.trim().toUpperCase() });
+    toast('Listo: datos restaurados desde ' + r.restaurado + '.', 'ok'); S.forzar = true; recargar();
   },
   respaldoHacer: async () => {
     const r = await api('respaldo.hacer');
