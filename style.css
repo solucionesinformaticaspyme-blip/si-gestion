@@ -456,7 +456,16 @@ label.btn { cursor: pointer; }
 /* ---------------------------------------------------------------- Bloque 11: planes y stock */
 .items { border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 12px 14px; margin: 4px 0 8px; display: flex; flex-direction: column; gap: 8px; }
 .items legend { font-weight: 700; font-size: 14px; padding: 0 6px; }
-.item-fila { display: grid; grid-template-columns: minmax(0, 1fr) 96px 44px; gap: 8px; align-items: center; }
+.item-fila { display: grid; grid-template-columns: 110px minmax(0, 1fr) 44px; gap: 8px; align-items: center; }
+.item-fila .it-p { grid-column: 1 / -1; }
+.item-fila .it-u.hidden { display: block; visibility: hidden; }
+#items-filas { display: flex; flex-direction: column; gap: 12px; }
+#items-filas .item-fila + .item-fila { border-top: 1px dashed var(--border-color); padding-top: 12px; }
+.pres-fila { grid-template-columns: minmax(0, 1.4fr) 80px 70px minmax(0, 1.1fr) 100px 44px; }
+@media (max-width: 860px) {
+  .pres-fila { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; }
+  .pres-fila .pr-n { grid-column: 1 / 3; }
+}
 .item-fila select, .item-fila input { width: 100%; }
 .modulos { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .modulos .check { align-items: flex-start; }
@@ -479,3 +488,12 @@ th.num .th-orden { flex-direction: row-reverse; }
 .fila-acciones .muted { flex: 1 1 280px; }
 
 .solo-movil { display: none; }
+
+/* ---------- Bloque 12: cantidades con unidad, ventana de descarga, recibir pedido ---------- */
+.cant-u { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 140px); gap: 8px; }
+.opciones-radio { display: flex; flex-direction: column; gap: 10px; }
+.radio-linea { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; font-size: 14px; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); }
+.radio-linea:has(input:checked) { border-color: var(--primary-color); background: var(--accent-soft); }
+.radio-linea input { margin-top: 3px; }
+.stk-agr { margin: 0; min-width: 180px; }
+.stk-recibir { margin-left: auto; }
