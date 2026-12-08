@@ -451,3 +451,12 @@ label.btn { cursor: pointer; }
 .aviso-dup { border-left: 4px solid var(--warning-color, #fab219); margin-bottom: 18px; }
 .aviso-dup h2 { display: flex; align-items: center; justify-content: flex-start; gap: 8px; }
 .aviso-dup h2 .chip { margin-left: auto; }
+
+/* ---------------------------------------------------------------- Bloque 11: planes y stock */
+.items { border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 12px 14px; margin: 4px 0 8px; display: flex; flex-direction: column; gap: 8px; }
+.items legend { font-weight: 700; font-size: 14px; padding: 0 6px; }
+.item-fila { display: grid; grid-template-columns: minmax(0, 1fr) 96px 44px; gap: 8px; align-items: center; }
+.item-fila select, .item-fila input { width: 100%; }
+.modulos { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.modulos .check { align-items: flex-start; }
+.items > .btn { align-self: flex-start; }

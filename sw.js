@@ -1,6 +1,6 @@
 // Si-Gestión – Service Worker. Al publicar cambios, subir el número de versión.
-const CACHE = "si-gestion-v30o";
-const ARCHIVOS = ["./", "./index.html", "./style.css", "./app.js", "./manifest.json", "./icons/icon-192.png", "./icons/icon-512.png", "./guia.html"];
+const CACHE = "si-gestion-v32o";
+const ARCHIVOS = ["./", "./index.html", "./style.css", "./app.js", "./manifest.json", "./icons/icon-192.png", "./icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARCHIVOS.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
