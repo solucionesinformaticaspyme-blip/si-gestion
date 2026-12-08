@@ -130,7 +130,8 @@ tfoot td { font-weight: 700; border-top: 1px solid var(--border-color); }
 input, select, textarea { font: inherit; width: 100%; height: 46px; padding: 0 12px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-input); color: var(--text-primary); }
 textarea { height: 76px; padding: 10px 12px; resize: vertical; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--primary-color); outline-offset: -1px; background: #fff; }
-input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--primary-color); }
+input[type=checkbox], input[type=radio] { width: 18px; height: 18px; flex: 0 0 18px; padding: 0; margin: 0; border: none; background: none; accent-color: var(--primary-color); }
+input[type=radio]:focus, input[type=checkbox]:focus { outline-offset: 2px; background: none; }
 .filtros { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
 .filtros .campo { min-width: 150px; flex: 1; }
 .filtros .check { display: flex; align-items: center; gap: 8px; height: 46px; font-size: 14px; flex: 0 0 auto; }
@@ -494,6 +495,7 @@ th.num .th-orden { flex-direction: row-reverse; }
 .opciones-radio { display: flex; flex-direction: column; gap: 10px; }
 .radio-linea { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; font-size: 14px; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); }
 .radio-linea:has(input:checked) { border-color: var(--primary-color); background: var(--accent-soft); }
-.radio-linea input { margin-top: 3px; }
+.radio-linea input { margin-top: 2px; }
+.radio-linea > span { flex: 1; min-width: 0; line-height: 1.35; }
 .stk-agr { margin: 0; min-width: 180px; }
 .stk-recibir { margin-left: auto; }
