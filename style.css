@@ -601,3 +601,36 @@ tr.grupo { cursor: pointer; }
 tr.grupo td:first-child .material-symbols-rounded { font-size: 20px; vertical-align: -5px; margin-right: 4px; color: var(--text-secondary); transition: transform .15s ease; }
 tr.grupo[aria-expanded="true"] td:first-child .material-symbols-rounded { transform: rotate(90deg); }
 tr.grupo:hover td { background: var(--primary-container); }
+
+/* ---------- Bloque 15 (ajuste 12/12): jerarquía de títulos y filas más compactas ---------- */
+/* Título de sección: mayúsculas, negrita y un poco más grande; los subtítulos quedan más livianos */
+.card h2, .panel-linea h2.panel-tit { font-size: 15.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .5px; color: var(--text-primary); }
+.card h2 .chip, .card h2 .btn, .panel-linea h2 .btn { text-transform: none; letter-spacing: 0; }
+.sub-t { font-size: 13.5px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--text-secondary); margin: 16px 0 6px; padding-bottom: 4px; border-bottom: 1px dashed var(--border-light); }
+.sub-t b { color: var(--text-primary); }
+/* Tablas: filas más bajas para ver más datos sin scrollear */
+td { padding: 6px 6px; line-height: 1.3; }
+th { padding: 6px 6px; }
+td .ico { width: 28px; height: 28px; }
+td .ico .material-symbols-rounded { font-size: 19px; }
+td .btn-sm { height: 28px; padding: 0 10px; font-size: 12.5px; }
+td .chip { padding: 1px 7px; }
+td input:not([type=checkbox]):not([type=radio]), td select { height: 34px; }
+td > .material-symbols-rounded { vertical-align: middle; }
+
+/* ---------- Bloque 16: costo promedio, código de barras y Excel de productos ---------- */
+.con-scan { display: flex; gap: 6px; align-items: center; }
+.campo.con-scan { display: grid; grid-template-columns: 1fr auto; column-gap: 6px; }
+.campo.con-scan > label, .campo.con-scan > small { grid-column: 1 / -1; }
+.con-scan .ico { flex: 0 0 auto; width: 40px; height: 40px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); }
+.item-cod { max-width: 280px; height: 34px; margin-left: 8px; }
+#item-scan { margin-left: 6px; }
+.it-c { max-width: 120px; }
+.scan-box { position: relative; border-radius: var(--radius-sm); overflow: hidden; background: #000; }
+.scan-box video { width: 100%; max-height: 60vh; display: block; object-fit: cover; }
+.scan-linea { position: absolute; left: 8%; right: 8%; top: 50%; height: 2px; background: #ff3b30; box-shadow: 0 0 8px #ff3b30; }
+.item-fila:has(.it-c) { grid-template-columns: 110px minmax(0, 1fr) 120px 44px; }
+.aviso-ajuste.rojo { background: var(--danger-container, #FDECEC); border-color: #E8A3A3; }
+.aviso-ajuste.verde { background: #E8F6EC; border-color: #9FD3AE; }
+.panel-linea .kpi-grid.kpi-mini { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 860px) { .panel-linea .kpi-grid.kpi-mini { grid-template-columns: 1fr 1fr; } }
