@@ -634,3 +634,15 @@ td > .material-symbols-rounded { vertical-align: middle; }
 .aviso-ajuste.verde { background: #E8F6EC; border-color: #9FD3AE; }
 .panel-linea .kpi-grid.kpi-mini { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 860px) { .panel-linea .kpi-grid.kpi-mini { grid-template-columns: 1fr 1fr; } }
+
+/* ---------- Inicio con paneles reordenables (12/12) ---------- */
+.ini-bloque { margin-bottom: 0; }
+.ini-bloque.ordenando { border: 2px dashed var(--primary-color); border-radius: var(--radius-md); padding: 8px; margin-bottom: 14px; background: var(--primary-container); }
+.ini-bloque.ordenando > *:not(.ini-barra) { display: none !important; }   /* mientras se ordena, solo los títulos: la lista queda corta */
+.ini-bloque.ordenando { padding: 8px 10px; margin-bottom: 8px; }
+.ini-bloque.ordenando .ini-barra { padding: 0; }
+.ini-barra { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 6px 8px; font-size: 14px; }
+.ini-barra .ico { background: var(--card-bg); border: 1px solid var(--border-color); }
+.ini-barra .ico[disabled] { opacity: .35; }
+.ini-ayuda { display: flex; align-items: center; gap: 6px; margin-bottom: 12px; color: var(--text-secondary); }
+tr.fila-total td { border-top: 2px solid var(--border-color); }
