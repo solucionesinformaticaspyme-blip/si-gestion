@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Si-Gestión – Botón de arrepentimiento y botón de baja</title>
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg: #FAF7F0; --card: #fff; --ink: #1d2433; --muted: #5b6474; --line: #e3e0d8; --brand: #1f3a5f; --ok: #1e6b3a; --err: #b3261e; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 'Plus Jakarta Sans', Arial, sans-serif; }
+    main { max-width: 640px; margin: 0 auto; padding: 28px 18px 48px; }
+    .marca { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+    .marca img { width: 40px; height: 40px; border-radius: 10px; }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    .sub { color: var(--muted); margin: 0 0 18px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+    .tabs button { flex: 1; min-width: 200px; padding: 12px; border: 2px solid var(--line); background: var(--card); border-radius: 10px; font: 700 15px 'Plus Jakarta Sans', Arial; color: var(--ink); cursor: pointer; }
+    .tabs button[aria-selected="true"] { border-color: var(--brand); color: var(--brand); background: #eef2f8; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+    label { display: block; font-weight: 600; margin: 12px 0 4px; }
+    label small { font-weight: 400; color: var(--muted); }
+    input, textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font: 15px 'Plus Jakarta Sans', Arial; }
+    textarea { min-height: 70px; resize: vertical; }
+    .trampa { position: absolute; left: -9999px; }
+    .btn { margin-top: 16px; width: 100%; padding: 13px; border: 0; border-radius: 10px; background: var(--brand); color: #fff; font: 700 16px 'Plus Jakarta Sans', Arial; cursor: pointer; }
+    .btn:disabled { opacity: .6; cursor: wait; }
+    .nota { color: var(--muted); font-size: 13px; margin-top: 12px; }
+    .res { margin-top: 16px; padding: 14px; border-radius: 10px; }
+    .res.ok { background: #e8f4ec; border: 1px solid #b9dcc5; }
+    .res.err { background: #fdecec; border: 1px solid #f2c1bd; color: var(--err); }
+    .codigo { font-size: 22px; font-weight: 800; letter-spacing: .5px; color: var(--ok); }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+<main>
+  <div class="marca"><img src="icons/icon-192.png" alt=""><b>Si-Gestión · Sipymes</b></div>
+  <h1>Botón de arrepentimiento y botón de baja</h1>
+  <p class="sub">Sin registrarte ni entrar al sistema. Te damos el código del trámite en el momento y te lo mandamos por mail.</p>
+
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" id="tab-ARREPENTIMIENTO" aria-selected="false">Botón de arrepentimiento</button>
+    <button type="button" role="tab" id="tab-BAJA" aria-selected="false">Botón de baja</button>
+  </div>
+
+  <section class="card">
+    <p id="explica"></p>
+    <form id="f" novalidate>
+      <label for="nombre">Nombre o negocio</label>
+      <input id="nombre" autocomplete="name" maxlength="120" required>
+      <label for="email">Mail <small>(ahí te mandamos el código)</small></label>
+      <input id="email" type="email" autocomplete="email" maxlength="120" required>
+      <label for="licencia">Número de licencia <small>(opcional, empieza con SG-)</small></label>
+      <input id="licencia" maxlength="30" placeholder="SG-XXXX-XXXX-XXXX-XXXX">
+      <label for="mensaje">Comentario <small>(opcional)</small></label>
+      <textarea id="mensaje" maxlength="1000"></textarea>
+      <input class="trampa" id="web" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button class="btn" id="enviar" type="submit">Enviar</button>
+    </form>
+    <div id="res" class="res hidden" aria-live="polite"></div>
+    <p class="nota">Plazo de procesamiento: hasta 15 días. No se cobra nada adicional: la fecha de baja es la de tu solicitud. Te avisamos por mail cuando quede procesada.
+      Tus datos siguen siendo tuyos: la planilla está en tu Google Drive. ¿Dudas? soluciones.informaticas.pyme@gmail.com</p>
+  </section>
+</main>
+<script>
+  // Servidor de Sipymes (recibe solo estos pedidos sin entrar; todo lo demás pide usuario y contraseña).
+  const SERVIDOR = 'https://script.google.com/macros/s/AKfycby_NyccLI11ZcO6DezR1KMHRe2F8eKLBFx6-3w6GhOQUK3SMUngHT0kgSE9k3pWNSEl/exec';
+  const TXT = {
+    ARREPENTIMIENTO: { boton: 'Me arrepiento de la contratación', explica: 'Podés revocar la contratación de Si-Gestión dentro de los 10 días corridos desde que la contrataste, sin dar explicaciones ni pagar nada por eso.' },
+    BAJA: { boton: 'Dar de baja el servicio', explica: 'Podés dar de baja el servicio de Si-Gestión cuando quieras, por este mismo medio. No se te cobra nada desde la fecha de tu solicitud.' }
+  };
+  const $ = s => document.querySelector(s), q = new URLSearchParams(location.search);
+  let tipo = /^arr/i.test(q.get('t') || '') ? 'ARREPENTIMIENTO' : /^baj/i.test(q.get('t') || '') ? 'BAJA' : 'BAJA';
+  if (q.get('lic')) $('#licencia').value = q.get('lic').slice(0, 30);
+  const origen = q.get('o') === 'app' ? 'APP' : 'WEB';
+  function elegir(t) {
+    tipo = t;
+    ['ARREPENTIMIENTO', 'BAJA'].forEach(x => $('#tab-' + x).setAttribute('aria-selected', String(x === t)));
+    $('#explica').textContent = TXT[t].explica; $('#enviar').textContent = TXT[t].boton;
+    $('#res').className = 'res hidden';
+  }
+  ['ARREPENTIMIENTO', 'BAJA'].forEach(x => $('#tab-' + x).onclick = () => elegir(x));
+  elegir(tipo);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  $('#f').onsubmit = async e => {
+    e.preventDefault();
+    const d = { tipo, nombre: $('#nombre').value.trim(), email: $('#email').value.trim(), licencia: $('#licencia').value.trim(), mensaje: $('#mensaje').value.trim(), web: $('#web').value, origen };
+    const res = $('#res');
+    if (!d.nombre || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email)) { res.className = 'res err'; res.textContent = 'Completá tu nombre y un mail válido.'; return; }
+    $('#enviar').disabled = true; $('#enviar').textContent = 'Enviando…';
+    try {
+      const r = await fetch(SERVIDOR, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ accion: 'tramite.solicitar', datos: d }) });
+      const j = await r.json();
+      if (!j.ok) throw new Error(j.error || 'No se pudo enviar.');
+      res.className = 'res ok';
+      res.innerHTML = (j.datos.ya_estaba ? 'Ya teníamos tu solicitud. ' : 'Recibimos tu solicitud. ') + 'Código de identificación del trámite:<div class="codigo">' + esc(j.datos.id) + '</div>' +
+        'Fecha de la solicitud: ' + esc(String(j.datos.fecha).slice(8, 10) + '/' + String(j.datos.fecha).slice(5, 7) + '/' + String(j.datos.fecha).slice(0, 4)) + '. ' +
+        'La procesamos dentro de los 15 días y no se te cobra nada adicional. ' + (j.datos.mail === 'NO SALIÓ' ? 'No pudimos mandarte el mail: guardá este código.' : 'Te mandamos este código a ' + esc(d.email) + '.');
+      $('#f').classList.add('hidden');
+    } catch (err) {
+      res.className = 'res err';
+      res.textContent = err.message + ' Si sigue sin funcionar, escribinos a soluciones.informaticas.pyme@gmail.com.';
+    } finally { $('#enviar').disabled = false; $('#enviar').textContent = TXT[tipo].boton; }
+  };
+</script>
+</body>
+</html>

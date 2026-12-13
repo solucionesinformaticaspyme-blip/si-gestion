@@ -644,3 +644,8 @@ tr.fila-total td { border-top: 2px solid var(--border-color); }
 /* Bloque 18: actualizaciones */
 .card.aviso.rojo { border-left-color: var(--danger-color, #B3261E); background: #FDECEC; }
 .mail-vista { white-space: pre-wrap; font: 12px/1.45 inherit; font-family: inherit; background: var(--surface-2, #f4f6f9); border: 1px solid var(--border, #d6dbe4); border-radius: 6px; padding: 10px 12px; margin-top: 6px; max-height: 260px; overflow: auto; }
+
+/* Bloque 19: trámites y WhatsApp */
+.lista-simple { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
+.lista-simple li { margin: 2px 0; }
+.pie-legal a { color: inherit; text-decoration: underline; }
