@@ -31,10 +31,21 @@
   <!-- Aplicación -->
   <div id="app" class="app hidden">
     <aside class="side">
-      <div class="brand" data-act="elegirPerfil" title="Cambiar de versión"><img id="brand-img" src="icons/icon-192.png" alt=""><div><b id="brand-nombre">Si-Gestión</b><small id="empresa">Si-Gestión</small></div></div>
+      <div class="side-head">
+        <div class="brand" data-act="elegirPerfil" title="Cambiar de versión"><img id="brand-img" src="icons/icon-192.png" alt=""><div><b id="brand-nombre">Si-Gestión</b><small id="empresa">Si-Gestión</small></div></div>
+        <button type="button" class="side-plegar" data-act="menuOcultar" title="Ocultar el menú" aria-label="Ocultar el menú">«</button>
+      </div>
       <nav id="nav-side"></nav>
+      <div class="side-pie" id="side-pie"></div>
     </aside>
+    <div class="side-fondo" data-act="menuOcultar"></div>
     <div class="content">
+      <div class="barra" id="barra">
+        <button type="button" class="b-barra" data-act="menuMostrar" title="Mostrar u ocultar el menú" aria-label="Menú">☰</button>
+        <button type="button" class="b-barra" id="b-atras" data-act="atras" title="Volver a la pantalla anterior">← Atrás</button>
+        <span class="migas" id="migas"></span>
+        <span class="zoom"><button type="button" class="b-barra" data-act="zoom" data-d="-1" title="Letra más chica">A−</button><span id="zoom-pct">100%</span><button type="button" class="b-barra" data-act="zoom" data-d="1" title="Letra más grande">A+</button></span>
+      </div>
       <header class="top">
         <h1 id="titulo"></h1>
         <button type="button" class="ico ay-btn" id="btn-ayuda" data-act="ayudaAqui" title="Ayuda de esta pantalla" aria-label="Ayuda de esta pantalla"><span class="material-symbols-rounded">help</span></button>
