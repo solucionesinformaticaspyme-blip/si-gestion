@@ -833,3 +833,61 @@ body.menu-oculto .sugerir { left: 16px; }
   .ini-card b { font-size: 15px; }
   .ini-card small { white-space: normal; }
 }
+
+/* ---------------------------------------------------------------- Más limpio (17/12): "menos es más"
+   Tarjetas de igual altura y sin ícono; ingresos y saldos en negro, egresos en rojo oscuro; títulos de sección un poco más grandes;
+   tablas sin cebra ni pastillas; acciones de cada renglón tenues hasta pasar el mouse; Sugerencias dentro del menú. */
+:root { --egreso: #8E1B1B; }
+.kpi-grid { grid-auto-rows: 1fr; }
+.kpi { min-height: 62px; padding: 10px 14px; align-items: center; }
+.kpi-icon { display: none; }
+.kpi small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpi > div { min-width: 0; width: 100%; }
+.kpi b, .ini-card b { color: var(--text-primary); }
+.kpi.egr b, .kpi.neg b, .ini-card.egr b, .ini-card.neg b, .ini-resumen td.egr b, .egr { color: var(--egreso); }
+.ini-grid { grid-auto-rows: 1fr; }
+.ini-card { min-height: 84px; }
+.ini-card span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card h2 { font-size: 12.5px; font-weight: 800; }
+.ini-sec { font-size: 13px; font-weight: 800; color: var(--text-primary); }
+/* tablas */
+tbody tr:nth-child(even) td { background: transparent; }
+tbody tr:hover td { background: color-mix(in srgb, var(--primary-color) 4%, transparent); }
+td .chip { background: none !important; padding: 0; border-radius: 0; font-weight: 600; font-size: 11.5px; color: var(--text-secondary); }
+td .chip.verde { color: var(--success-color); } td .chip.rojo { color: var(--egreso); } td .chip.ambar { color: var(--warn-color); } td .chip.azul { color: var(--primary-color); }
+@media (hover: hover) {
+  td button.ico { opacity: .35; transition: opacity .12s; }
+  tr:hover td button.ico, td button.ico:focus-visible { opacity: 1; }
+}
+td.acc { white-space: nowrap; width: 1%; }
+/* menú "Más ▾" de acciones poco usadas */
+.mas-acc { position: relative; display: inline-block; }
+.mas-acc > summary { list-style: none; cursor: pointer; }
+.mas-acc > summary::-webkit-details-marker { display: none; }
+.mas-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 40; min-width: 220px; display: flex; flex-direction: column; padding: 4px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 4px; box-shadow: 0 6px 18px rgba(16, 24, 40, .12); }
+.mas-menu .btn { justify-content: flex-start; border: 0; background: none; width: 100%; box-shadow: none; }
+.mas-menu .btn:hover { background: var(--bg-color); }
+/* mostrador: renglones en lugar de cajas */
+.mos-tickets { gap: 0; border-top: 1px solid var(--border-light); }
+.mos-ticket, .mos-ticket.con-sel { display: grid; grid-template-columns: 22px minmax(170px, 1.1fr) minmax(0, 1.6fr) minmax(0, .9fr) auto; gap: 12px; align-items: center; padding: 8px 6px; border: 0; border-bottom: 1px solid var(--border-light); border-radius: 0; }
+.mos-ticket:hover { background: color-mix(in srgb, var(--primary-color) 4%, transparent); }
+.mos-ticket > input { margin: 0; }
+.mos-t-cli, .mos-t-det, .mos-t-cob { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mos-t-der { align-items: center; }
+.mos-todas { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; cursor: pointer; padding: 0 6px; }
+.mos-hoy .mos-ticket { opacity: .8; }
+/* Sugerencias: dentro del menú, arriba del usuario */
+.side .sugerir { opacity: 1; position: static; display: flex; align-items: center; gap: 8px; margin: 0 10px 8px; width: calc(100% - 20px); padding: 7px 12px; border: 1px solid color-mix(in srgb, var(--side-text) 30%, transparent);
+  border-radius: 4px; background: none; color: var(--side-text); font: 600 12px var(--font-stack); box-shadow: none; cursor: pointer; }
+.side .sugerir:hover { background: var(--side-hover-bg); color: var(--side-hover-text); }
+.side .sugerir .material-symbols-rounded { font-size: 17px; color: var(--side-bar); }
+.side .sugerir .t { display: inline; }
+@media (max-width: 860px) {
+  .mos-ticket, .mos-ticket.con-sel { grid-template-columns: 22px minmax(0, 1fr) auto; row-gap: 2px; }
+  .mos-t-cli { grid-column: 2; } .mos-t-det, .mos-t-cob { grid-column: 2 / 4; grid-row: auto; white-space: normal; }
+  .mos-t-der { grid-column: 3; grid-row: 1; }
+  .ini-card { min-height: 76px; }
+}
+/* el botón + de carga rápida no tapa lo último de la página */
+@media (min-width: 861px) { .content { padding-bottom: 96px; } .rapido { width: 48px; height: 48px; border-radius: 6px; } }
+@media (max-width: 860px) { .kpi-grid { grid-template-columns: 1fr 1fr; gap: 8px; } .kpi { min-height: 58px; padding: 9px 11px; } .kpi b { font-size: 14px; } }
