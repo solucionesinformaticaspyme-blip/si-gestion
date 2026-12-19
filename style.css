@@ -891,3 +891,31 @@ td.acc { white-space: nowrap; width: 1%; }
 /* el botón + de carga rápida no tapa lo último de la página */
 @media (min-width: 861px) { .content { padding-bottom: 96px; } .rapido { width: 48px; height: 48px; border-radius: 6px; } }
 @media (max-width: 860px) { .kpi-grid { grid-template-columns: 1fr 1fr; gap: 8px; } .kpi { min-height: 58px; padding: 9px 11px; } .kpi b { font-size: 14px; } }
+/* Paso 3 ERP: líneas de presupuestos, pedidos y órdenes de compra; seguimiento del documento */
+.doc-fila { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) 80px 110px 110px 36px; margin-bottom: 6px; }
+.doc-fila .dl-d[style*="none"] + .dl-c { grid-column: 3; }
+.doc-fila .dl-prod:has(+ .dl-d[style*="none"]) { grid-column: 1 / 3; }
+.doc-fila .dl-i { text-align: right; font-size: 12px; white-space: nowrap; }
+.flujo { list-style: none; margin: 6px 0 10px; padding: 0 0 0 4px; }
+.flujo li { position: relative; padding: 4px 0 4px 20px; font-size: 12.5px; color: var(--text-secondary); }
+.flujo li::before { content: ''; position: absolute; left: 3px; top: 10px; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--border-color); background: var(--card-bg); }
+.flujo li::after { content: ''; position: absolute; left: 7px; top: 20px; bottom: -6px; border-left: 1px solid var(--border-color); }
+.flujo li:last-child::after { display: none; }
+.flujo li.hecho { color: var(--text-primary); }
+.flujo li.hecho::before { border-color: var(--primary-color); background: var(--primary-color); }
+@media (max-width: 860px) {
+  .doc-fila { grid-template-columns: minmax(0, 1fr) 70px 90px 30px; }
+  .doc-fila .dl-prod, .doc-fila .dl-d { grid-column: 1 / -1; }
+  .doc-fila .dl-i { display: none; }
+}
+.fila2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.fila2 .campo { margin: 0; }
+/* Paso 4: contabilidad */
+tr.as-cab td { background: var(--surface-2, rgba(0,0,0,.03)); }
+.as-haber { padding-left: 2em; }
+.as-fila { display: grid; grid-template-columns: minmax(0, 2fr) 120px 120px; gap: 8px; margin-bottom: 6px; }
+@media (max-width: 600px) { .as-fila { grid-template-columns: 1fr 1fr; } .as-fila .as-cta { grid-column: 1 / 3; } }
+.botonera { display: flex; flex-wrap: wrap; gap: 8px; }
+.seg-tabla td.cen, .seg-tabla th.cen { text-align: center; width: 110px; }
+.seg-tabla input[type=checkbox] { width: 18px; height: 18px; }
+.ppto-meses { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px 12px; margin-bottom: 10px; }
