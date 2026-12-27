@@ -926,3 +926,7 @@ tr.as-cab td { background: var(--surface-2, rgba(0,0,0,.03)); }
 .seg-tabla td.cen, .seg-tabla th.cen { text-align: center; width: 110px; }
 .seg-tabla input[type=checkbox] { width: 18px; height: 18px; }
 .ppto-meses { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px 12px; margin-bottom: 10px; }
+
+/* 9: Mercado Pago */
+@media (min-width: 700px) { td.iconos { white-space: nowrap; } }
+#mp-cfg > .card { margin-bottom: 14px; }
